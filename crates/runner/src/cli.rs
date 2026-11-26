@@ -147,7 +147,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             if a == "--scenario" {
                 let id = args.get(i + 1).ok_or("--scenario needs an id")?;
                 if id == "mystery" {
-                    let id = sim.start_mystery();
+                    let id = sim.start_mystery(crate::clock_roll());
                     if args.iter().any(|a| a == "--show-answers") {
                         println!("{id}: {}", sim.mystery_answer(&id).unwrap_or_default());
                     }

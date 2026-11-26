@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/points", "crates/bacnet", "crates/engine", "crates/runner", "crates/cli", "crates/app"]
+members = ["crates/points", "crates/bacnet", "crates/engine", "crates/runner", "crates/cli", "crates/bench", "crates/app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,10 +17,19 @@ bask-runner = { path = "crates/runner" }
 parking_lot = "0.12"
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
+serde_json = { version = "1", features = ["preserve_order"] }
 chrono = "0.4"
 anyhow = "1"
 
 [profile.dev.package."*"]
+opt-level = 2
+
+# The engine and the point database, optimized in debug builds too: tests
+# run buildings through days of sim time, a second a step.
+[profile.dev.package.bask-sim]
+opt-level = 2
+
+[profile.dev.package.bask-points]
 opt-level = 2
 
 [profile.release]

@@ -1,17 +1,20 @@
 //! One running building: the clock, the zones, every controller, the active
 //! scenarios and the log. The app owns it behind a mutex and calls
-//! [`Simulation::advance`] a few times a second.
+//! [`Simulation::advance`] a few times a second. A test run has no wall
+//! clock in it at all: it calls [`Simulation::step_seconds`], and the same
+//! package, start, seed and calls give the same building every time.
 
 use crate::equip::*;
 use crate::history::{History, Span, Trend};
 use crate::package::{EquipDef, Package};
+use crate::record::{Event, Measures, Phase, What, ZoneMeasures};
 use crate::scenario::*;
 use crate::world::{self, Schedule, Season, Weather, hour_of};
 use crate::zone::Zone;
-use bask_points::{BacObject, PointDb, PointRef, PointValue, SharedDb};
+use bask_points::{Author, BacObject, EventState, PointDb, PointRef, PointValue, SharedDb};
 use chrono::{Datelike, Duration, NaiveDateTime, Weekday};
 use parking_lot::Mutex;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 /// Longest physics step, sim seconds.
@@ -103,7 +106,17 @@ pub struct Simulation {
     log_base: u64,
     /// Mystery fault id → what it really is.
     mysteries: HashMap<String, String>,
-    alarms: HashSet<PointRef>,
+    /// Points in alarm or fault, in device and object order.
+    alarms: Vec<PointRef>,
+    /// How the weather wanders and the sensors jitter.
+    seed: u64,
+    /// Everything that's happened, once someone asks for it to be kept.
+    record: Option<Vec<Event>>,
+    /// The occupied (cooling, heating) setpoints each zone was built with.
+    comfort: Vec<Option<(f64, f64)>>,
+    tally: Tally,
+    /// What the tally stood at when the building was handed over.
+    settled: Measures,
     pub energy: Energy,
     pub people: f64,
     pub occupied: bool,
@@ -118,8 +131,49 @@ pub struct Simulation {
     as_built_schedule: Option<bask_points::Schedule>,
 }
 
+/// Every point in alarm or fault, in device and object order.
+fn alarms_in(db: &PointDb) -> Vec<PointRef> {
+    let mut found = Vec::new();
+    for (d, dev) in db.devices.iter().enumerate() {
+        for (o, obj) in dev.objects.iter().enumerate() {
+            if obj.in_alarm || obj.fault() {
+                found.push(PointRef {
+                    device: d as u16,
+                    object: o as u16,
+                });
+            }
+        }
+    }
+    found
+}
+
+/// Running sums behind [`Measures`].
+#[derive(Clone, Debug, Default)]
+struct Tally {
+    seconds: f64,
+    therms: f64,
+    chiller_starts: u64,
+    chiller_was: Vec<bool>,
+    /// Per zone: hours with people in it, and degree-hours warm and cold.
+    zones: Vec<[f64; 3]>,
+}
+
 impl Simulation {
+    /// The building as the app has always run it: [`Simulation::with_seed`]
+    /// with seed 0.
     pub fn new(package: Package, start: NaiveDateTime) -> Result<Simulation, String> {
+        Simulation::with_seed(package, start, 0)
+    }
+
+    /// Builds the package's building and settles it, ready at `start`. The
+    /// seed sets how the weather wanders and the sensors jitter; nothing
+    /// here reads the computer's clock, so the same package, start and seed
+    /// are the same building.
+    pub fn with_seed(
+        package: Package,
+        start: NaiveDateTime,
+        seed: u64,
+    ) -> Result<Simulation, String> {
         let mut db = PointDb::new(package.network);
         let zones: Vec<Zone> = package.zones.iter().map(Zone::new).collect();
         let pkg = &package;
@@ -291,6 +345,31 @@ impl Simulation {
             dev.objects.extend(logs);
         }
 
+        // what each zone's comfort is measured against: the occupied
+        // setpoints it was built with, whatever anyone sets them to later
+        let mut comfort: Vec<Option<(f64, f64)>> = vec![None; zones.len()];
+        let built = |dev: usize, point: &str| {
+            let d = &db.devices[dev];
+            d.find_by_name(point)
+                .map(|o| d.objects[o].effective().as_f64())
+        };
+        let conditioned = rtus
+            .iter()
+            .map(|r| (r.dev, r.zone))
+            .chain(vavs.iter().map(|v| (v.dev, v.zone)));
+        for (dev, zone) in conditioned {
+            if let (Some(clg), Some(htg)) = (built(dev, "OCC-CLG-SP"), built(dev, "OCC-HTG-SP")) {
+                comfort[zone] = Some((clg, htg));
+            }
+        }
+        for u in &heaters {
+            // heat only: nothing holds the room down, as the zone's own
+            // setpoints have it
+            if let (None, Some(htg)) = (comfort[u.zone], built(u.dev, "OCC-HTG-SP")) {
+                comfort[u.zone] = Some((95.0, htg));
+            }
+        }
+
         let mut zones = zones;
         for r in &rtus {
             zones[r.zone].served_by.push(r.id.clone());
@@ -331,11 +410,16 @@ impl Simulation {
         let schedule = Schedule::new(package.schedule.clone());
         // rooms start about as damp as the season makes them, within what
         // an HVAC system keeps
-        let outside = world::weather(start, Season::for_month(start.month()), 0.0);
+        let outside = world::weather(start, Season::for_month(start.month()), 0.0, seed);
         for z in zones.iter_mut() {
             z.w = outside.humidity_ratio().clamp(0.003, 0.0095);
         }
         let history = History::new(&db);
+        let tally = Tally {
+            chiller_was: vec![false; chillers.len()],
+            zones: vec![[0.0; 3]; zones.len()],
+            ..Default::default()
+        };
         let mut sim = Simulation {
             db: Arc::new(Mutex::new(db)),
             now: start - Duration::hours(3),
@@ -365,7 +449,12 @@ impl Simulation {
             log: VecDeque::new(),
             log_base: 0,
             mysteries: HashMap::new(),
-            alarms: HashSet::new(),
+            alarms: Vec::new(),
+            seed,
+            record: None,
+            comfort,
+            tally,
+            settled: Measures::default(),
             energy: Energy::default(),
             people: 0.0,
             occupied: false,
@@ -404,7 +493,8 @@ impl Simulation {
                 })
                 .collect()
         };
-        sim.alarms = sim.current_alarms();
+        sim.alarms = alarms_in(&sim.db.lock());
+        sim.settled = sim.totals();
         sim.log.clear();
         sim.note(
             Level::Info,
@@ -446,16 +536,105 @@ impl Simulation {
         self.check_alarms();
     }
 
+    /// Runs exactly `seconds` of sim time, a second a step, whatever
+    /// `speed` and `paused` say. This is the clock a test run uses: how far
+    /// the building has got depends only on how many seconds it was told to
+    /// run, never on how long the computer took.
+    pub fn step_seconds(&mut self, seconds: u32) {
+        self.run_steps(seconds as usize, MAX_STEP_S);
+        self.check_alarms();
+    }
+
     fn run_for(&mut self, sim_s: f64, max_step: f64) {
         if sim_s <= 0.0 {
             return;
         }
         let steps = (sim_s / max_step).ceil().max(1.0) as usize;
-        let dt = sim_s / steps as f64;
+        self.run_steps(steps, sim_s / steps as f64);
+    }
+
+    fn run_steps(&mut self, steps: usize, dt: f64) {
         let db = self.db.clone();
         let mut db = db.lock();
+        self.gather(&mut db);
         for _ in 0..steps {
             self.step(&mut db, dt);
+            if self.record.is_some() {
+                // a record wants an alarm when it came in, not when the
+                // stretch it came in during was over
+                self.watch_alarms(&db);
+            }
+        }
+    }
+
+    /// Keeps the record from here on: every write to a point with who made
+    /// it, every alarm, scenario and change of occupancy. See
+    /// [`crate::record`].
+    pub fn keep_record(&mut self) {
+        self.db.lock().keep_journal();
+        self.record.get_or_insert_with(Vec::new);
+    }
+
+    /// The record so far, oldest first. Empty unless
+    /// [`Simulation::keep_record`] was called.
+    pub fn record(&mut self) -> &[Event] {
+        let db = self.db.clone();
+        self.gather(&mut db.lock());
+        self.record.as_deref().unwrap_or_default()
+    }
+
+    /// Moves what the point database has journaled into the record.
+    fn gather(&mut self, db: &mut PointDb) {
+        if let Some(record) = self.record.as_mut() {
+            record.extend(db.take_journal().into_iter().map(Event::from));
+        }
+    }
+
+    /// Records something from inside a step, where the point database is
+    /// already held and its journal already gathered.
+    fn happened(&mut self, what: What) {
+        if let Some(record) = self.record.as_mut() {
+            record.push(Event { at: self.now, what });
+        }
+    }
+
+    /// Records something done between steps, after any writes made before
+    /// it, so the record reads in the order things happened.
+    fn happened_now(&mut self, what: What) {
+        if self.record.is_some() {
+            let db = self.db.clone();
+            self.gather(&mut db.lock());
+            self.happened(what);
+        }
+    }
+
+    /// How the building has fared since it was built: see [`Measures`].
+    pub fn measures(&self) -> Measures {
+        self.totals().since(&self.settled)
+    }
+
+    /// The measures counted from before the settling hours.
+    fn totals(&self) -> Measures {
+        let t = &self.tally;
+        Measures {
+            seconds: t.seconds,
+            kwh: self.kwh,
+            therms: t.therms,
+            compressor_starts: t.chiller_starts
+                + self.rtus.iter().map(Rtu::compressor_starts).sum::<u64>(),
+            zones: self
+                .zones
+                .iter()
+                .zip(&self.comfort)
+                .zip(&t.zones)
+                .map(|((z, band), sums)| ZoneMeasures {
+                    zone: z.id.clone(),
+                    band: *band,
+                    occupied_h: sums[0],
+                    warm_deg_h: sums[1],
+                    cold_deg_h: sums[2],
+                })
+                .collect(),
         }
     }
 
@@ -467,7 +646,7 @@ impl Simulation {
         let scheduled = self.scheduled_hvac(db);
         let m = &self.mods;
 
-        self.weather = world::weather(self.now, self.season, m.oat_delta);
+        self.weather = world::weather(self.now, self.season, m.oat_delta, self.seed);
         let share = self.schedule.people(self.now);
         let was_occupied = self.occupied;
         self.occupied = self.site.step(db, m, &self.weather, scheduled, self.people);
@@ -478,9 +657,22 @@ impl Simulation {
             occupied: self.occupied,
             lights: self.schedule.lights_on(self.now) || m.force_occupied,
             mods: m,
+            seed: self.seed,
         };
         for (i, d) in db.devices.iter_mut().enumerate() {
-            d.online = !(m.offline[i] || m.power_out);
+            let online = !(m.offline[i] || m.power_out);
+            if online != d.online
+                && let Some(record) = self.record.as_mut()
+            {
+                record.push(Event {
+                    at: self.now,
+                    what: What::Comms {
+                        device: i as u16,
+                        online,
+                    },
+                });
+            }
+            d.online = online;
         }
 
         let chw_demand = std::mem::replace(
@@ -568,7 +760,28 @@ impl Simulation {
         self.energy = self.bus.energy.clone();
         self.history.sample(db, self.now);
 
+        let hours = dt / 3600.0;
+        let t = &mut self.tally;
+        t.seconds += dt;
+        t.therms += self.bus.energy.gas_btuh * hours / 100_000.0;
+        for (i, c) in self.chillers.iter().enumerate() {
+            if c.running && !t.chiller_was[i] {
+                t.chiller_starts += 1;
+            }
+            t.chiller_was[i] = c.running;
+        }
+        for ((z, band), sums) in self.zones.iter().zip(&self.comfort).zip(&mut t.zones) {
+            // people in it: more than the stragglers after closing
+            let Some((clg, htg)) = band.filter(|_| z.people > 0.1 * z.peak_people) else {
+                continue;
+            };
+            sums[0] += hours;
+            sums[1] += (z.temp - clg).max(0.0) * hours;
+            sums[2] += (htg - z.temp).max(0.0) * hours;
+        }
+
         if self.occupied != was_occupied && !self.log.is_empty() {
+            self.happened(What::Occupied(self.occupied));
             let text = match self.optimal_start {
                 Some((day, early, _)) if self.occupied && day == self.now.date() && early > 1.0 => {
                     format!("Building occupied: optimal start, {early:.0} min before opening")
@@ -627,12 +840,16 @@ impl Simulation {
                 *t += dt;
             } else if a.remaining_s() == Some(0.0) {
                 a.ending_s = Some(0.0);
-                ended.push(a.def.name.clone());
+                ended.push((a.def.id.clone(), a.def.name.clone()));
             }
         }
         self.active.retain(|a| !a.finished());
-        for name in ended {
+        for (id, name) in ended {
             self.note(Level::Scenario, format!("Scenario over: {name}"));
+            self.happened(What::Scenario {
+                id,
+                phase: Phase::Over,
+            });
         }
     }
 
@@ -762,6 +979,10 @@ impl Simulation {
             def.effects.iter().map(|e| self.resolve(&db, e)).collect()
         };
         self.note(Level::Scenario, format!("Scenario started: {}", def.name));
+        self.happened_now(What::Scenario {
+            id: def.id.clone(),
+            phase: Phase::Started,
+        });
         self.active.push(Active {
             def,
             elapsed_s: 0.0,
@@ -784,6 +1005,10 @@ impl Simulation {
         self.active.retain(|a| !a.finished());
         if let Some(name) = stopped {
             self.note(Level::Scenario, format!("Scenario stopped: {name}"));
+            self.happened_now(What::Scenario {
+                id: id.to_string(),
+                phase: Phase::Stopped,
+            });
         }
     }
 
@@ -834,54 +1059,54 @@ impl Simulation {
         );
     }
 
-    fn current_alarms(&self) -> HashSet<PointRef> {
-        let db = self.db.lock();
-        let mut set = HashSet::new();
-        for (d, dev) in db.devices.iter().enumerate() {
-            for (o, obj) in dev.objects.iter().enumerate() {
-                if obj.in_alarm || obj.fault() {
-                    set.insert(PointRef {
-                        device: d as u16,
-                        object: o as u16,
-                    });
-                }
-            }
-        }
-        set
+    fn check_alarms(&mut self) {
+        let db = self.db.clone();
+        self.watch_alarms(&db.lock());
     }
 
-    fn check_alarms(&mut self) {
-        let now = self.current_alarms();
-        let mut notes = Vec::new();
-        {
-            let db = self.db.lock();
-            let name = |r: &PointRef| {
-                let o = db.obj(*r);
-                format!(
-                    "{} {} · {}",
-                    db.devices[r.device as usize].name, o.name, o.description
-                )
-            };
-            for r in now.difference(&self.alarms) {
-                notes.push((
-                    Level::Alarm,
-                    format!(
-                        "{} {}",
-                        if db.obj(*r).fault() {
-                            "Fault:"
-                        } else {
-                            "Alarm:"
-                        },
-                        name(r)
-                    ),
-                ));
-            }
-            for r in self.alarms.difference(&now) {
-                notes.push((Level::Clear, format!("Back to normal: {}", name(r))));
-            }
+    /// Logs and records what's gone into alarm or fault, and what's come
+    /// out, since the last look. In device and object order, so two runs of
+    /// the same building tell it the same way.
+    fn watch_alarms(&mut self, db: &PointDb) {
+        let now = alarms_in(db);
+        if now == self.alarms {
+            return;
         }
-        for (level, text) in notes {
+        let name = |r: &PointRef| {
+            let o = db.obj(*r);
+            format!(
+                "{} {} · {}",
+                db.devices[r.device as usize].name, o.name, o.description
+            )
+        };
+        let mut news = Vec::new();
+        for r in now.iter().filter(|r| self.alarms.binary_search(r).is_err()) {
+            let o = db.obj(*r);
+            let kind = if o.fault() { "Fault:" } else { "Alarm:" };
+            let state = match o.event_state() {
+                // unreliable as of this step; its own event state catches
+                // up on the next
+                _ if o.fault() => EventState::Fault,
+                // the engine's own alarm flag, on a point that doesn't report
+                EventState::Normal => EventState::Offnormal,
+                state => state,
+            };
+            news.push((
+                Level::Alarm,
+                format!("{kind} {}", name(r)),
+                What::Alarm { point: *r, state },
+            ));
+        }
+        for r in self.alarms.iter().filter(|r| now.binary_search(r).is_err()) {
+            news.push((
+                Level::Clear,
+                format!("Back to normal: {}", name(r)),
+                What::Normal { point: *r },
+            ));
+        }
+        for (level, text, what) in news {
             self.note(level, text);
+            self.happened(what);
         }
         self.alarms = now;
     }
@@ -944,7 +1169,8 @@ impl Simulation {
     }
 
     /// Puts the building back as built: every BAS command released, every
-    /// point back in service, every setting at its default.
+    /// point back in service, every setting at its default. It's the app
+    /// starting over and not an operator's change, so it isn't journaled.
     pub fn clear_overrides(&mut self) {
         let mut db = self.db.lock();
         for dev in db.devices.iter_mut() {
@@ -978,33 +1204,49 @@ impl Simulation {
     ) -> Result<(), String> {
         let text = {
             let mut db = self.db.lock();
-            let dev = db.devices.get_mut(device).ok_or("no such controller")?;
+            let dev = db.devices.get(device).ok_or("no such controller")?;
             let o = dev.find_by_name(point).ok_or("no such point")?;
             let dev_name = dev.name.clone();
-            let obj = &mut dev.objects[o];
+            let r = PointRef {
+                device: device as u16,
+                object: o as u16,
+            };
+            let obj = db.obj(r);
+            let (commandable, input, writable) =
+                (obj.commandable, obj.object_type.is_input(), obj.writable);
             let refused = |e| format!("{point} refused it: {e:?}");
-            let what = if obj.commandable {
-                obj.write_present_value(value, Some(8)).map_err(refused)?;
+            let by = Author::App;
+            let what = if commandable {
+                db.write_value(r, value, Some(8), by, None)
+                    .map_err(refused)?;
                 match value {
-                    Some(v) => format!("{} @ priority 8", bask_points::format_value(obj, v)),
+                    Some(v) => {
+                        format!("{} @ priority 8", bask_points::format_value(db.obj(r), v))
+                    }
                     None => "released priority 8".into(),
                 }
-            } else if obj.object_type.is_input() {
+            } else if input {
                 match value {
                     Some(v) => {
                         let v = obj.coerce(v).map_err(refused)?;
-                        obj.out_of_service = true;
-                        obj.present_value = v;
-                        format!("{}, out of service", bask_points::format_value(obj, v))
+                        db.write_out_of_service(r, true, by.clone(), None);
+                        db.write_value(r, Some(v), None, by, None)
+                            .map_err(refused)?;
+                        format!(
+                            "{}, out of service",
+                            bask_points::format_value(db.obj(r), v)
+                        )
                     }
                     None => {
-                        obj.out_of_service = false;
+                        db.write_out_of_service(r, false, by, None);
                         "back in service".into()
                     }
                 }
-            } else if obj.writable {
+            } else if writable {
                 let v = value.ok_or(format!("{point} is a setting: give it a value"))?;
-                obj.write_present_value(Some(v), None).map_err(refused)?;
+                db.write_value(r, Some(v), None, by, None)
+                    .map_err(refused)?;
+                let obj = db.obj(r);
                 bask_points::format_value(obj, obj.present_value)
             } else {
                 return Err(format!("{point} is read-only"));
@@ -1221,17 +1463,17 @@ impl Simulation {
         out
     }
 
-    /// Breaks something at random, from every controller's quick faults,
-    /// under a name that doesn't give it away. Returns its id.
-    pub fn start_mystery(&mut self) -> String {
+    /// Breaks something, picked by `roll` from every controller's quick
+    /// faults, under a name that doesn't give it away. Returns its id. The
+    /// app rolls from the clock; a test run rolls from its seed, so it
+    /// breaks the same thing every time.
+    pub fn start_mystery(&mut self, roll: u64) -> String {
         let choices: Vec<ScenarioDef> = (0..self.kinds.len())
             .filter(|&d| self.kinds[d] != Kind::Site)
             .flat_map(|d| self.quick_faults(d))
             .collect();
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.subsec_nanos() as usize);
-        let pick = choices[(seed ^ (self.mysteries.len() * 7919)) % choices.len()].clone();
+        let roll = roll as usize ^ (self.mysteries.len() * 7919);
+        let pick = choices[roll % choices.len()].clone();
         let n = self.mysteries.len() + 1;
         let id = format!("mystery:{n}");
         self.mysteries.insert(id.clone(), pick.name.clone());

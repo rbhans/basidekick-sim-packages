@@ -7,6 +7,14 @@ pub mod runtime;
 
 use std::path::{Path, PathBuf};
 
+/// A number off the computer's clock, for picking a mystery fault that the
+/// person at the keyboard can't predict.
+pub fn clock_roll() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos() as u64)
+}
+
 /// Where people drop their own building packages: `BASK_SIM_PACKAGES`, or
 /// the platform's app-data folder.
 pub fn user_packages_dir() -> PathBuf {

@@ -12,7 +12,7 @@ use crate::apdu::{self, BacError, MAX_APDU, unconfirmed};
 use crate::encoding::*;
 use crate::properties::{self, Target, device_id, object_id, prop};
 use crate::{alarm, schedule, trend};
-use bask_points::{BacObject, ObjectType, PointDb, PointValue, WriteError, format_value};
+use bask_points::{BacObject, Change, ObjectType, PointDb, PointValue, WriteError, format_value};
 
 /// A confirmed service's outcome, before it gets an invoke id.
 #[derive(Debug, PartialEq)]
@@ -44,6 +44,10 @@ pub struct WriteDone {
     pub device: String,
     pub object: String,
     pub text: String,
+    /// The object's place in its device, or None for the device itself.
+    pub index: Option<u16>,
+    /// The same write for the point database's journal.
+    pub change: Change,
 }
 
 // ---------------------------------------------------------------------------
@@ -270,17 +274,18 @@ fn write(db: &mut PointDb, dev: usize, w: &PropertyWrite) -> Result<WriteDone, B
         return Err(BacError::NOT_AN_ARRAY);
     }
     let device = d.name.clone();
-    let (object, text) = match target {
+    let (object, index, (text, change)) = match target {
         Target::Device => {
             if w.property != prop::DESCRIPTION {
                 return Err(BacError::WRITE_ACCESS_DENIED);
             }
             d.description = char_string(&single_value(&w.raw)?)?;
-            (d.name.clone(), format!("description = {:?}", d.description))
+            let text = format!("description = {:?}", d.description);
+            (d.name.clone(), None, other(text))
         }
         Target::Object(i) => {
             let o = &mut d.objects[i];
-            let text = match (o.object_type, w.property) {
+            let done = match (o.object_type, w.property) {
                 (
                     _,
                     prop::PRESENT_VALUE
@@ -289,10 +294,12 @@ fn write(db: &mut PointDb, dev: usize, w: &PropertyWrite) -> Result<WriteDone, B
                     | prop::COV_INCREMENT
                     | prop::DESCRIPTION,
                 ) => write_object(o, w.property, &single_value(&w.raw)?, w.priority)?,
-                (ObjectType::Schedule, p) => schedule::write(o, p, w.index, &w.raw)?,
-                (ObjectType::TrendLog, p) => trend::write(o, p, &w.raw, now)?,
-                (ObjectType::NotificationClass, p) => alarm::write_class(o, p, w.index, &w.raw)?,
-                (_, p) if o.reporting.is_some() => alarm::write_reporting(o, p, &w.raw)?,
+                (ObjectType::Schedule, p) => other(schedule::write(o, p, w.index, &w.raw)?),
+                (ObjectType::TrendLog, p) => other(trend::write(o, p, &w.raw, now)?),
+                (ObjectType::NotificationClass, p) => {
+                    other(alarm::write_class(o, p, w.index, &w.raw)?)
+                }
+                (_, p) if o.reporting.is_some() => other(alarm::write_reporting(o, p, &w.raw)?),
                 _ => return Err(BacError::WRITE_ACCESS_DENIED),
             };
             // A schedule follows its new settings (or its return to
@@ -302,14 +309,22 @@ fn write(db: &mut PointDb, dev: usize, w: &PropertyWrite) -> Result<WriteDone, B
             if o.object_type == ObjectType::Schedule && schedule::is_configuration(w.property) {
                 d.database_revision = d.database_revision.wrapping_add(1);
             }
-            (object, text)
+            (object, Some(i as u16), done)
         }
     };
     Ok(WriteDone {
         device,
         object,
         text,
+        index,
+        change,
     })
+}
+
+/// A write the journal keeps in the server's own words.
+fn other(text: String) -> (String, Change) {
+    let change = Change::Property(text.clone());
+    (text, change)
 }
 
 /// The one application-tagged value a simple property takes.
@@ -320,13 +335,14 @@ pub fn single_value(raw: &[u8]) -> Result<Value, BacError> {
     }
 }
 
-/// Applies a write to one of the writable object properties and describes it.
+/// Applies a write to one of the writable object properties and describes
+/// it, in words and for the journal.
 fn write_object(
     o: &mut BacObject,
     property: u32,
     value: &Value,
     priority: Option<u64>,
-) -> Result<String, BacError> {
+) -> Result<(String, Change), BacError> {
     match property {
         prop::PRESENT_VALUE => {
             let v = match value {
@@ -335,7 +351,7 @@ fn write_object(
             };
             let p = priority.map(|p| p.min(255) as u8);
             o.write_present_value(v, p).map_err(write_error)?;
-            Ok(match v {
+            let text = match v {
                 Some(v) if o.commandable => {
                     format!(
                         "present-value = {} @ priority {}",
@@ -345,19 +361,27 @@ fn write_object(
                 }
                 Some(v) => format!("present-value = {}", shown(o, v)),
                 None => format!("relinquished priority {}", p.unwrap_or(16)),
-            })
+            };
+            let change = Change::PresentValue {
+                value: v.map(|v| o.coerce(v).unwrap_or(v)),
+                priority: o.commandable.then(|| p.unwrap_or(16)),
+            };
+            Ok((text, change))
         }
         prop::RELINQUISH_DEFAULT => {
             let v = point_value(o.object_type, value)?;
             o.write_relinquish_default(v).map_err(write_error)?;
-            Ok(format!("relinquish-default = {}", shown(o, v)))
+            Ok((
+                format!("relinquish-default = {}", shown(o, v)),
+                Change::RelinquishDefault(o.relinquish_default),
+            ))
         }
         prop::OUT_OF_SERVICE => {
             let Value::Boolean(b) = *value else {
                 return Err(BacError::INVALID_DATA_TYPE);
             };
             o.out_of_service = b;
-            Ok(format!("out-of-service = {b}"))
+            Ok((format!("out-of-service = {b}"), Change::OutOfService(b)))
         }
         prop::COV_INCREMENT => {
             let x = number(value).ok_or(BacError::INVALID_DATA_TYPE)?;
@@ -365,11 +389,11 @@ fn write_object(
                 return Err(BacError::VALUE_OUT_OF_RANGE);
             }
             o.cov_increment = x;
-            Ok(format!("cov-increment = {x}"))
+            Ok(other(format!("cov-increment = {x}")))
         }
         prop::DESCRIPTION => {
             o.description = char_string(value)?;
-            Ok(format!("description = {:?}", o.description))
+            Ok(other(format!("description = {:?}", o.description)))
         }
         _ => Err(BacError::WRITE_ACCESS_DENIED),
     }

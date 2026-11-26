@@ -421,8 +421,15 @@ fn default_tuning_is_calm_and_hot_tuning_hunts() {
 #[test]
 fn mystery_faults_hide_what_broke() {
     let mut sim = building("elementary-school", Season::Mild, 9);
-    let id = sim.start_mystery();
+    let id = sim.start_mystery(3);
     let answer = sim.mystery_answer(&id).unwrap().to_string();
+    // the roll decides what breaks, so the same roll breaks the same thing
+    let mut again = building("elementary-school", Season::Mild, 9);
+    let same = again.start_mystery(3);
+    assert_eq!(again.mystery_answer(&same), Some(answer.as_str()));
+    let mut other = building("elementary-school", Season::Mild, 9);
+    let different = other.start_mystery(4);
+    assert_ne!(other.mystery_answer(&different), Some(answer.as_str()));
     let snap = sim.snapshot();
     let s = snap.scenarios.iter().find(|s| s.id == id).unwrap();
     assert!(s.active && s.name.starts_with("Mystery fault"));

@@ -678,14 +678,14 @@ impl Ahu {
         self.out.running = running;
         self.out.oa_fraction = if running { oaf } else { 0.0 };
 
-        sense_noisy(db, m, p.sa_t, sat_reading, 0.04, env.now);
+        sense_noisy(db, env, p.sa_t, sat_reading, 0.04);
         sense(db, m, p.ma_t, self.mat);
         sense(db, m, p.ra_t, self.rat);
         sense(db, m, p.ra_co2, zone_co2);
         sense(db, m, p.ra_rh, relative_humidity(self.rat, self.ra_w));
         let dsp_reading = self.dsp_delay.update(self.out.static_inwc, dt);
-        sense_noisy(db, m, p.dsp, dsp_reading, 0.015, env.now);
-        sense_noisy(db, m, p.sa_flow, self.flow, self.flow * 0.015, env.now);
+        sense_noisy(db, env, p.dsp, dsp_reading, 0.015);
+        sense_noisy(db, env, p.sa_flow, self.flow, self.flow * 0.015);
         self.filter_load =
             (self.filter_load + dt * self.flow / self.design_cfm / (120.0 * 86_400.0)).min(1.0);
         let dp = (0.35 + 0.5 * self.filter_load + m.filter_dp[self.dev])

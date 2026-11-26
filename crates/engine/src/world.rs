@@ -119,16 +119,21 @@ fn noise(x: f64, seed: u64) -> f64 {
     hash(i as i64, seed) * (1.0 - s) + hash(i as i64 + 1, seed) * s
 }
 
-pub fn weather(t: NaiveDateTime, season: Season, oat_delta: f64) -> Weather {
+/// The weather at `t`. The season sets the daily curve; `seed` sets how the
+/// days wander around it (the same seed is the same weather, and seed 0 is
+/// the weather the app has always had).
+pub fn weather(t: NaiveDateTime, season: Season, oat_delta: f64, seed: u64) -> Weather {
     let (high, low, rh_mean) = season.climate();
     let h = hour_of(t);
     let day = t.date().num_days_from_ce() as f64 + h / 24.0;
     // warmest mid-afternoon, coolest before dawn
     let shape = (std::f64::consts::TAU * (h - 15.0) / 24.0).cos();
-    let swing = noise(day / 2.0, 7) * 5.0 + noise(day * 8.0, 11) * 1.2;
+    let of = |channel: u64| channel.wrapping_add(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    let swing = noise(day / 2.0, of(7)) * 5.0 + noise(day * 8.0, of(11)) * 1.2;
     let oat = (high + low) / 2.0 + (high - low) / 2.0 * shape + swing + oat_delta;
-    let rh = (rh_mean - 18.0 * shape + noise(day, 13) * 8.0 - oat_delta * 0.8).clamp(15.0, 98.0);
-    let cloud = (0.35 + 0.35 * noise(day / 1.5, 17)).clamp(0.0, 0.8);
+    let rh =
+        (rh_mean - 18.0 * shape + noise(day, of(13)) * 8.0 - oat_delta * 0.8).clamp(15.0, 98.0);
+    let cloud = (0.35 + 0.35 * noise(day / 1.5, of(17))).clamp(0.0, 0.8);
     let daylight = ((h - 6.0) / 13.0 * std::f64::consts::PI).sin().max(0.0);
     Weather {
         oat,

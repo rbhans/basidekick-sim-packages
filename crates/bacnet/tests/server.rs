@@ -4,7 +4,10 @@
 //! walker, independent of the crate's own encoder.
 
 use bask_bacnet::{BacnetServer, ServerConfig, ServerEvent};
-use bask_points::{BacDevice, BacObject, ObjectType, PointDb, PointValue, SharedDb, Units};
+use bask_points::{
+    Author, BacDevice, BacObject, Change, EventState, ObjectType, PointDb, PointValue, SharedDb,
+    Units,
+};
 use chrono::{Duration as SimDuration, NaiveDate, NaiveDateTime, NaiveTime};
 use parking_lot::Mutex;
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
@@ -711,6 +714,67 @@ fn write_then_relinquish() {
     assert_eq!(c._server.stats().writes, 2);
 }
 
+/// The journal is the building's account of what a BAS did to it: each
+/// write that took, in order, with the address it came from.
+#[test]
+fn writes_are_journaled_with_the_clients_address() {
+    let mut c = start();
+    // nothing is kept until asked for
+    c.write(Some(1), (AV, 1), PRESENT_VALUE, &real(73.0), Some(9));
+    assert!(c.db.lock().take_journal().is_empty());
+
+    c.db.lock().keep_journal();
+    c.write(Some(1), (AV, 1), PRESENT_VALUE, &real(74.0), Some(8));
+    c.write(Some(1), (AV, 1), PRESENT_VALUE, &[0x00], Some(8));
+    // refused: above max-pres-value, and a sensor that's in service
+    let refused = c.write(Some(1), (AV, 1), PRESENT_VALUE, &real(99.0), Some(8));
+    assert_eq!(error_of(&refused), (2, 37));
+    let refused = c.write(Some(1), (AI, 1), PRESENT_VALUE, &real(60.0), None);
+    assert_eq!(refused.payload[0] >> 4, 5, "an error");
+    c.write(Some(1), (AI, 1), OUT_OF_SERVICE, &[0x11], None);
+    c.write(Some(1), (AI, 1), PRESENT_VALUE, &real(60.0), None);
+
+    let journal = c.db.lock().take_journal();
+    let me = Author::Bacnet(c.sock.local_addr().unwrap().ip());
+    let told: Vec<_> = journal
+        .iter()
+        .map(|w| (w.by.clone(), w.device, w.object, w.change.clone()))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (
+                me.clone(),
+                1,
+                Some(1),
+                Change::PresentValue {
+                    value: Some(PointValue::Real(74.0)),
+                    priority: Some(8)
+                }
+            ),
+            (
+                me.clone(),
+                1,
+                Some(1),
+                Change::PresentValue {
+                    value: None,
+                    priority: Some(8)
+                }
+            ),
+            (me.clone(), 1, Some(0), Change::OutOfService(true)),
+            (
+                me,
+                1,
+                Some(0),
+                Change::PresentValue {
+                    value: Some(PointValue::Real(60.0)),
+                    priority: None
+                }
+            ),
+        ]
+    );
+}
+
 #[test]
 fn errors() {
     let mut c = start();
@@ -1205,6 +1269,7 @@ fn event_information(c: &mut Client) -> (Vec<(u16, u32)>, bool) {
 #[test]
 fn alarms_notify_and_take_acknowledgments() {
     let mut c = start();
+    c.db.lock().keep_journal();
     let SocketAddr::V4(me) = c.sock.local_addr().unwrap() else {
         panic!()
     };
@@ -1266,6 +1331,23 @@ fn alarms_notify_and_take_acknowledgments() {
         e,
         ServerEvent::Acknowledged { device, object, .. } if device == "AHU-1" && object == "SF-FAIL"
     )));
+    // The journal has the acknowledgment that took, and not the refused one.
+    let acks: Vec<_> =
+        c.db.lock()
+            .take_journal()
+            .into_iter()
+            .filter(|w| matches!(w.change, Change::Acknowledged(_)))
+            .map(|w| (w.by, w.device, w.object, w.change))
+            .collect();
+    assert_eq!(
+        acks,
+        [(
+            Author::Bacnet((*me.ip()).into()),
+            2,
+            Some(2),
+            Change::Acknowledged(EventState::Offnormal)
+        )]
+    );
     // Still in alarm, so still listed; back to normal, it drops off.
     assert_eq!(event_information(&mut c), (vec![(BI, 1)], false));
     {

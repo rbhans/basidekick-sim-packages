@@ -1932,7 +1932,7 @@ impl SimApp {
                             .disabled(!running)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.with_sim(cx, |sim| {
-                                    sim.start_mystery();
+                                    sim.start_mystery(bask_runner::clock_roll());
                                 })
                             })),
                     ),

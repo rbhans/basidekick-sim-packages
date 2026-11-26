@@ -19,8 +19,8 @@ use crate::npdu::{NetAddr, Peer};
 use crate::properties::{self, Target, encode_value, object_id, prop::*};
 use crate::services::{Reply, single_value};
 use bask_points::{
-    BacDevice, BacObject, Destination, EventAlgorithm, EventNotice, EventState, EventValues,
-    NotificationClass, NotifyType, ObjectType, PointDb, PointRef, Recipient,
+    Author, BacDevice, BacObject, Destination, EventAlgorithm, EventNotice, EventState,
+    EventValues, NotificationClass, NotifyType, ObjectType, PointDb, PointRef, Recipient,
 };
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddrV4};
@@ -388,8 +388,14 @@ fn same_stamp(stamp: &Stamp, ours: chrono::NaiveDateTime) -> bool {
     }
 }
 
-/// AcknowledgeAlarm: on success, the name of the object acknowledged.
-pub fn acknowledge(db: &mut PointDb, dev: usize, body: &[u8]) -> DResult<Result<String, BacError>> {
+/// AcknowledgeAlarm from `by`: on success, the name of the object
+/// acknowledged.
+pub fn acknowledge(
+    db: &mut PointDb,
+    dev: usize,
+    body: &[u8],
+    by: Author,
+) -> DResult<Result<String, BacError>> {
     let mut r = Reader::new(body);
     r.ctx_unsigned(0)?; // acknowledging process
     let id = r.ctx_object_id(1)?;
@@ -420,12 +426,14 @@ pub fn acknowledge(db: &mut PointDb, dev: usize, body: &[u8]) -> DResult<Result<
     }
     let name = o.name.clone();
     // Acknowledging what's already acknowledged is fine too.
-    db.acknowledge(
+    db.acknowledge_by(
         PointRef {
             device: dev as u16,
             object: i as u16,
         },
         state,
+        by,
+        None,
     );
     Ok(Ok(name))
 }
@@ -772,16 +780,21 @@ mod tests {
         let ai = ObjectId::new(0, 1);
         assert!(db.devices[0].objects[0].unacknowledged());
         assert_eq!(
-            acknowledge(&mut db, 0, &ack(ai, 3, at(2))),
+            acknowledge(&mut db, 0, &ack(ai, 3, at(2)), Author::App),
             Ok(Err(BacError::INVALID_TIME_STAMP))
         );
         assert_eq!(
-            acknowledge(&mut db, 0, &ack(ObjectId::new(15, 1), 3, at(1))),
+            acknowledge(
+                &mut db,
+                0,
+                &ack(ObjectId::new(15, 1), 3, at(1)),
+                Author::App
+            ),
             Ok(Err(BacError::NO_ALARM_CONFIGURED))
         );
         db.take_notices();
         assert_eq!(
-            acknowledge(&mut db, 0, &ack(ai, 3, at(1))),
+            acknowledge(&mut db, 0, &ack(ai, 3, at(1)), Author::App),
             Ok(Ok("ZN-T".into()))
         );
         assert!(!db.devices[0].objects[0].unacknowledged());

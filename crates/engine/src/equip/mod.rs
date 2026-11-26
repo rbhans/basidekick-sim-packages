@@ -33,6 +33,8 @@ pub struct Env<'a> {
     pub occupied: bool,
     pub lights: bool,
     pub mods: &'a Mods,
+    /// The run's seed: sensor jitter differs from one seed to the next.
+    pub seed: u64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -96,21 +98,17 @@ pub fn sense(db: &mut PointDb, mods: &Mods, r: PointRef, value: f64) {
 
 /// A reading from a jittery transducer (velocity pressure, duct static):
 /// `value` plus up to ±`amplitude`, different every tenth of a second but
-/// the same on every run.
-pub fn sense_noisy(
-    db: &mut PointDb,
-    mods: &Mods,
-    r: PointRef,
-    value: f64,
-    amplitude: f64,
-    now: NaiveDateTime,
-) {
-    let tick = now.and_utc().timestamp_millis() / 100;
-    let mut h = (tick as u64) ^ ((r.device as u64) << 48) ^ ((r.object as u64) << 32);
+/// the same on every run with the same seed.
+pub fn sense_noisy(db: &mut PointDb, env: &Env, r: PointRef, value: f64, amplitude: f64) {
+    let tick = env.now.and_utc().timestamp_millis() / 100;
+    let mut h = (tick as u64)
+        ^ ((r.device as u64) << 48)
+        ^ ((r.object as u64) << 32)
+        ^ env.seed.wrapping_mul(0xD6E8_FEB8_6659_FD93);
     h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15);
     h ^= h >> 29;
     let unit = (h % 2001) as f64 / 1000.0 - 1.0;
-    sense(db, mods, r, value + amplitude * unit);
+    sense(db, env.mods, r, value + amplitude * unit);
 }
 
 /// A loop's gain and integral time, as writable points. Students change

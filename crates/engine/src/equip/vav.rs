@@ -379,11 +379,10 @@ impl Vav {
         );
         sense_noisy(
             db,
-            m,
+            env,
             p.flow,
             self.flow_reading,
             self.flow_reading * 0.015,
-            env.now,
         );
 
         // reheat needs air across it

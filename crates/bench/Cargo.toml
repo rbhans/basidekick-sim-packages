@@ -1,0 +1,19 @@
+[package]
+name = "bask-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "BASidekick Bench: one of the Sim's buildings with no window, and the operator's seat for an AI agent over MCP"
+
+[[bin]]
+name = "basidekick-bench"
+path = "src/main.rs"
+
+[dependencies]
+bask-points.workspace = true
+bask-sim.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true

@@ -29,6 +29,7 @@
 //!   follows the event state; for the rest the engine sets it.
 
 mod event;
+mod journal;
 mod schedule;
 mod trend;
 
@@ -36,6 +37,7 @@ pub use event::{
     Destination, EventAlgorithm, EventNotice, EventReporting, EventState, EventType, EventValues,
     NotificationClass, NotifyType, Recipient, Transition,
 };
+pub use journal::{Author, Change, WriteRecord};
 pub use schedule::{
     CalendarEntry, DatePattern, DateRange, Schedule, SpecialEvent, TimeValue, WeekNDay,
 };
@@ -753,7 +755,8 @@ impl BacDevice {
 }
 
 /// A point's place in the database, handed out when the engine builds it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Orders by device, then by object within it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PointRef {
     pub device: u16,
     pub object: u16,
@@ -773,6 +776,9 @@ pub struct PointDb {
     pub now: Option<NaiveDateTime>,
     /// Event notifications waiting for the BACnet server.
     notices: VecDeque<EventNotice>,
+    /// Every change made from outside the controllers' own programs, when
+    /// someone asked for it to be kept ([`PointDb::keep_journal`]).
+    journal: Option<Vec<WriteRecord>>,
 }
 
 /// A gap between ticks longer than this is a jump of the clock, not a step.
@@ -791,6 +797,7 @@ impl PointDb {
             devices: Vec::new(),
             now: None,
             notices: VecDeque::new(),
+            journal: None,
         }
     }
 

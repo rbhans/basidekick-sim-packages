@@ -18,7 +18,7 @@ use crate::npdu::{self, Frame, GLOBAL_NETWORK, NetAddr, Npdu, Peer};
 use crate::services::{self, Reply};
 use crate::trend;
 use crate::{ServerConfig, ServerEvent, ServerStats, interfaces};
-use bask_points::{PointDb, SharedDb};
+use bask_points::{Author, PointDb, SharedDb};
 use parking_lot::Mutex;
 use socket2::{Domain, Protocol, Socket, Type};
 use std::collections::{HashMap, VecDeque};
@@ -441,6 +441,7 @@ impl Server {
             return;
         }
         let from = SocketAddr::V4(peer.addr);
+        let by = Author::Bacnet(from.ip());
         let max_apdu = h.max_apdu.min(MAX_APDU);
         let mut writes = Vec::new();
         let mut initial_notification = None;
@@ -469,18 +470,20 @@ impl Server {
                     Err(e) => Reply::Error(e),
                 }),
             confirmed::READ_RANGE => trend::read_range(db, dev, body, max_apdu),
-            confirmed::ACKNOWLEDGE_ALARM => alarm::acknowledge(db, dev, body).map(|r| match r {
-                Ok(object) => {
-                    let device = db.devices[dev].name.clone();
-                    p.events.push(ServerEvent::Acknowledged {
-                        from,
-                        device,
-                        object,
-                    });
-                    Reply::SimpleAck
-                }
-                Err(e) => Reply::Error(e),
-            }),
+            confirmed::ACKNOWLEDGE_ALARM => {
+                alarm::acknowledge(db, dev, body, by.clone()).map(|r| match r {
+                    Ok(object) => {
+                        let device = db.devices[dev].name.clone();
+                        p.events.push(ServerEvent::Acknowledged {
+                            from,
+                            device,
+                            object,
+                        });
+                        Reply::SimpleAck
+                    }
+                    Err(e) => Reply::Error(e),
+                })
+            }
             confirmed::GET_EVENT_INFORMATION => {
                 alarm::get_event_information(db, dev, body, max_apdu)
             }
@@ -501,6 +504,9 @@ impl Server {
         }
         if !writes.is_empty() {
             self.stats.lock().writes += writes.len() as u64;
+        }
+        for w in &writes {
+            db.record(by.clone(), dev as u16, w.index, w.change.clone(), None);
         }
         p.events
             .extend(writes.into_iter().map(|w| ServerEvent::Write {

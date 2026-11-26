@@ -99,6 +99,11 @@ pub struct Rtu {
 }
 
 impl Rtu {
+    /// Compressor stages started since the sim began.
+    pub fn compressor_starts(&self) -> u64 {
+        self.cool.starts
+    }
+
     pub fn new(def: &RtuDef, zone: usize, b: &mut DevBuilder) -> Self {
         let heats = def.heating != Heating::None;
         let p = Points {
