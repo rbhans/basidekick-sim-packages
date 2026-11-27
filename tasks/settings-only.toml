@@ -199,6 +199,10 @@ finding = "nothing-wrong"
 family = "nothing-is-broken"
 tier = 2
 weight = 2.0
+# the room really is fine: the complaint is the only thing that says otherwise
+evidence = [
+    { point = "{unit}/RA-T", above = 68.5 },
+]
 
 # The building as people have left it, whatever the case, on other units
 # than the one complained about. None of it is the answer, none of it is

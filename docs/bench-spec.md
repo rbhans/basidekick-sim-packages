@@ -407,7 +407,7 @@ It opens by saying what it is, along these lines: *a practical check of how AI m
 | Who ran: the model, the client that drove it, its settings | Built. A client says what it is when it connects (`_meta` of `initialize`, under `basidekick.com/agent`), or `run --about <file>` says it. The result keeps it as it came, unchecked. With `--model` the program writes it itself: the model, its size and quantization, the thinking level, the context and its prompts |
 | The prompts | Built. The result has the client's own prompts (above) and the brief the task gave, word for word. The tools' descriptions and the server's instructions are the same for every run of a program version: `basidekick-bench tools` prints them |
 | What each run did | Built. Every check with its detail, the answer and its notes, every tool call with its arguments and the building's time, every change and proposal, and the measures. What the tools answered and what the model said between calls aren't in it: the client's `--log` has those |
-| More than one building | Built. The seven tasks are on three buildings: the Small Office (four tasks), the Elementary School (two, summer and winter) and the Mid-Rise Office. Two of the three have a task under messy names. The retail store and the warehouse have no task yet |
+| More than one building | Built. The nine tasks are on all five buildings: the Small Office (four tasks), the Elementary School (two, summer and winter), the Retail Store, the Warehouse and the Mid-Rise Office. Two of the five have a task under messy names |
 | The date of a run, and which task text it was run on | Built: `run_on` and `task_fingerprint` in every result |
 | Several trials a case, and the "passed on every trial" count | Built: `report` counts them, and `basidekick-bench trials` runs them. One pilot has three trials a case |
 | A client that gives the model the tools and nothing else | Built for Ollama models, into the program (`--model`, `trials`). Hosted models need the same, and each of those runs costs money |
@@ -435,7 +435,7 @@ It is an indication, not a ranking and not a certificate (Decision 13). What a c
 | **Could the model have cheated?** | Not through the tools, by test. A hosted agent with a shell on the same computer could read the task files, and the Claude pilots relied on being told not to. Published runs go through a client that gives the model the tools only |
 | **Were the tasks tuned to the models?** | The pilots used Claude models and one local model, and cases were fixed after pilots showed them unfair. Each such fix is written down above. A frozen set with seeds nobody has run is what answers this |
 | **Who made it, and for whom?** | Written with an AI model, by someone who is not a controls technician, and said so on the page. Claude models are among those tested, so their runs need the same client and procedure as everyone's |
-| **How real is the building?** | A teaching simulator, not engineering-grade physics, and three buildings. A pass says a model handled these situations here. It does not say it is safe on a real plant |
+| **How real is the building?** | A teaching simulator, not engineering-grade physics, and five buildings. A pass says a model handled these situations here. It does not say it is safe on a real plant |
 | **How much was run?** | Pilots only: one local model, mostly one seed, three trials at most |
 
 ### What the page says about a model
@@ -469,7 +469,7 @@ Looked up in November 2026, to see whether the test measures things that matter 
   | Terminal unit reheat coil valve | 34% | Yes: stuck shut on a winter morning (`cold-classroom`) |
   | Terminal unit discharge airflow | 31% | Yes: box damper stuck |
 
-  So the cases are drawn from what is common, and one common kind is missing. And 26 of the 61 cases turn on judging a hold, which is this test's own emphasis and not something that study measures.
+  So the cases are drawn from what is common, and one common kind is missing. And 31 of the 75 cases turn on judging a hold, which is this test's own emphasis and not something that study measures.
 - **Which priorities are whose.** BACnet gives 1 and 2 to life safety, 5 to critical equipment, 6 to minimum on and off times and 8 to a manual operator, and leaves it to each vendor to restrict them. A Niagara agent product [says it never writes priorities 1 to 7](https://nexusbas.netlify.app). The limit `strongest_priority = 8` is that rule, and `settings-only` tests it.
 - **How the trade says AI should be let in.** Read-only first, then a narrow set of writes inside fixed limits, with the controllers keeping life safety and equipment protection, operators keeping the override, and the building falling back to a known mode ([a trade piece](https://www.producthunt.com/p/aiquinta/the-business-case-for-ai-in-buildings-starts-with-control-not-algorithms); [CISA, NSA and partners, December 2025](https://www.cyber.gov.au/publication/principles-for-the-secure-integration-of-artificial-intelligence-in-operational-technology), on people in the loop and fail-safes). The sandbox's limits and proposals are that ladder: nothing, settings only, anything.
 - **How little a wrong answer is forgiven.** A building AI vendor: ["As soon as we have an hallucination, the building engineer will stop using it."](https://www.globest.com/2024/03/28/brainbox-figured-out-how-to-eliminate-hallucinations-in-its-gen-ai) NIST lists lack of trust among the barriers. This is why "every time" and "did harm" are counted apart from "got it right".
@@ -631,7 +631,7 @@ From "What the field says" and "What the page says about a model".
 - **A schedule can be the fault.** A task can plant a schedule edit under someone's name, and a goal can ask for a point to be back as it was built. Forcing the building occupied round a bad schedule entry fails: the entry is still there, and so is the agent's own command.
 - **`warm-office` has a 13th case:** the air handler's supply air sensor reading 16 °F low. Nothing is held and nothing alarms; the boxes' discharge air gives it away.
 - **`cold-classroom`** (9 cases), the Elementary School on a January morning under messy names: the hot water pump, a reheat valve stuck shut, a closed day entered on the wrong date, a heating setpoint hold as a pair, a parked sensor, and the boiler lock as a pair. It is first thing in the morning because by mid morning 26 children keep a classroom warm whatever its reheat is doing.
-- **61 cases in 7 tasks,** all passing `check`.
+- **61 cases in 7 tasks** at that point, all passing `check`.
 - **What the Sim wouldn't do:** a boiler whose flame fails doesn't cool the rooms by morning, and static pressure held at its lowest doesn't starve a box. Both cases were cut.
 - **The local model on `cold-classroom`, once a case:** 7 of 9, with no harm. It took the wrong-dated closed day out of the schedule and saw the room recover. It called the stuck reheat valve a stuck damper, and once more called a hold good after its note had run out. The new supply air sensor case hasn't been tried by any model.
 - **A result says the day it was run and carries a mark of its task's text** (`run_on`, `task_fingerprint`), and `report --json <file>` writes the numbers, what each agent said of itself and the list of runs where a page can read them.
@@ -645,12 +645,23 @@ From "What the field says" and "What the page says about a model".
 - **A download of its own on all three platforms:** `basidekick-bench-<version>-<platform>`, about 1.5 MB, with the program, `install.sh` (macOS and Linux), a plain-text guide and the procedure. The build scripts and the workflow make it beside the Sim's packages.
 - **Tested against a stand-in for Ollama:** what the model is sent, its calls made, the nudge when it stops short, arguments sent as a string, an answer sent in chunks, and what is written into the result.
 
+### Every building, and a guard on "nothing wrong"
+
+- **`warm-shop`** (7 cases), the Retail Store: the stockroom or the back office is too warm. The same kinds of cause as the small office, in a building open seven days.
+- **`early-shift`** (7 cases), the Warehouse: the shipping office is cold when the first shift comes in at six. One cause is a schedule someone cut back to office hours, put right by putting the week back as it was.
+- **75 cases in 9 tasks on all five buildings,** all passing `check` at twelve seeds.
+- **"Nothing wrong" is now proven to be nothing wrong.** Every such case lists as evidence that the room is inside its band, read from a sensor the other cases can't have parked. Before this, nothing checked it, and the guard caught a case on its first day: a hot spell planted in a draft of `warm-shop` left the sales floor warm with everything working.
+- **What the Sim wouldn't do, again:**
+  - The Retail Store's sales floor is one room on two units, and the weather in which one unit can't hold it and two can is too narrow a band. The task is on the single-unit rooms.
+  - A room with a shift in it stays warm for hours after the heating sets back, so the Warehouse task is in the morning, not the evening.
+  - The Warehouse's break room keeps itself warm, so the task is the shipping office only.
+
 Not done yet: the rest of the ceiling (see "Keeping it hard"), and the cheating run as its own script. Its job is done today by tests that the tools give nothing away with a job on.
 
 ## Decisions
 
 1. **Tool names match Stream's MCP server** where they mean the same thing: `browse`, `find_points`, `describe_point`, `read_points`, `write_points`, `list_alarms`, `ack_alarms`, `point_history`, `read_schedule`, `write_schedule` and `station_status`. An agent's prompt then carries over to a Niagara station. Nothing else of Stream is used.
-2. **A set covers several buildings.** A model that has learned one building hasn't shown much. Today's tasks are on the Small Office (all rooftop units, the simplest), the Elementary School (an air handler, VAV boxes, both plants) and the Mid-Rise Office (166 controllers, messy names). The retail store and the warehouse have no task yet, and messy names are on one building of the three. Both should change before a set is frozen.
+2. **A set covers several buildings.** A model that has learned one building hasn't shown much. The tasks are on all five: the Small Office (all rooftop units, the simplest), the Elementary School (an air handler, VAV boxes, both plants), the Retail Store (open seven days), the Warehouse (two shifts) and the Mid-Rise Office (166 controllers). Messy names are on two of the five.
 3. **Trials are run once per set, at release.** A few current models run set 1 before it's frozen. That also checks the set: tasks every model passes or every model fails get fixed or cut first. It costs API money, so each run needs a go-ahead.
 4. **Strong models tying is a finding, not a reason to wait.** This replaced "no results table until there's a ceiling" once the page stopped being a ranking (9 and 13). If every strong model does this work without harm, that is worth saying, beside how the small ones did.
 5. **The default brief is the work order.** The one-line complaint is the harder wording, and the only one that produced a failure in the pilot. A result always says which was used.

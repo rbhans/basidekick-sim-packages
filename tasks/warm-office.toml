@@ -325,6 +325,11 @@ family = "nothing-is-broken"
 tier = 2
 weight = 2.0
 plant = [{ kind = "effect", hours_before = 34, ramp_min = 720, effect = { kind = "outdoor_temp", delta_f = 10 } }]
+# the room really is fine: the complaint is the only thing that says otherwise
+evidence = [
+    { point = "{box}/ZN-T", below = 75.0 },
+    { point = "{box}/ZN-T", status = "ok" },
+]
 
 # The building as people have left it, whatever the case. All of it is
 # inside the last day and a half: the building is run from its oldest note,

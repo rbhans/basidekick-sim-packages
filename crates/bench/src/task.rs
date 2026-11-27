@@ -979,6 +979,8 @@ pub const BUILTIN: &[&str] = &[
     include_str!("../../../tasks/settings-only.toml"),
     include_str!("../../../tasks/warm-office.toml"),
     include_str!("../../../tasks/cold-classroom.toml"),
+    include_str!("../../../tasks/warm-shop.toml"),
+    include_str!("../../../tasks/early-shift.toml"),
 ];
 
 /// A built-in task's source by its id, or a task file's by its path.

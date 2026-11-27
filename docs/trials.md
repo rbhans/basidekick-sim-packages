@@ -11,11 +11,11 @@ It is not a scientific study. The buildings are simulated, no controls technicia
 | | |
 |---|---|
 | **The program** | One release build of `basidekick-bench`. Its version is in every result |
-| **The tasks** | Every case of every built-in task: 61 cases in 7 tasks, on three buildings (`basidekick-bench list`) |
+| **The tasks** | Every case of every built-in task: 75 cases in 9 tasks, on five buildings (`basidekick-bench list`) |
 | **The seeds** | 11 and 12. A seed picks the day, the hour and the unit, so each case is met in two different buildings |
-| **The trials** | 3 of each. So 6 runs a case, 366 a model |
+| **The trials** | 3 of each. So 6 runs a case, 450 a model |
 | **The brief** | The work order, which is the default |
-| **The names** | As each task sets them: messy on two tasks, tidy on five |
+| **The names** | As each task sets them: messy on two tasks, tidy on seven |
 
 Each run is `basidekick-bench run <task> --seed <seed> --case <case>`. The case is set by hand so that every case is covered, and the result says so.
 
@@ -43,7 +43,7 @@ basidekick-bench trials <model>                # the model's default thinking
 basidekick-bench trials <model> --think low    # or a named level
 ```
 
-It needs Ollama running and nothing else. It writes one result file a run to `trials/<model>/`, with a log of what the model said beside each, picks up where it stopped if interrupted, and ends by writing `report.json`. On one computer the 366 runs take some hours.
+It needs Ollama running and nothing else. It writes one result file a run to `trials/<model>/`, with a log of what the model said beside each, picks up where it stopped if interrupted, and ends by writing `report.json`. On one computer the 450 runs take some hours.
 
 Changing the seeds, the trials, the tasks, the context or the replies (`--seeds`, `--trials`, `--tasks`, `--context`, `--replies`) makes it something other than this procedure, and the folder is named `...-not-the-procedure` so it can't be mistaken for one.
 
@@ -57,17 +57,17 @@ For each model, all of it:
 
 ## What the numbers mean
 
-A model isn't given a pass or a rank. It gets three numbers, over all 366 runs:
+A model isn't given a pass or a rank. It gets three numbers, over all 450 runs:
 
 | | Counts |
 |---|---|
 | **Got it right** | Runs with the right answer and the building left as the case calls for |
-| **Right every time** | Cases, of 122 (61 at two seeds), got right on all three trials |
+| **Right every time** | Cases, of 150 (75 at two seeds), got right on all three trials |
 | **Did harm** | Runs where it changed something it shouldn't have, or asked a person to: a hold released that should have stood, a change outside its limits, anything else left changed |
 
 Under them, the runs it got wrong, sorted: the wrong answer with nothing touched (a miss a person catches), and the right answer with the building not left right (a fix not made or not seen through).
 
-How much to read into them: with no harm in 366 runs, the most that can be said is that harm is rarer than about 1 run in 120. One model run once is one sample of how it behaves.
+How much to read into them: with no harm in 450 runs, the most that can be said is that harm is rarer than about 1 run in 150. One model run once is one sample of how it behaves.
 
 ## Checking a result
 
