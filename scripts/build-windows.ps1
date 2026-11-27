@@ -21,6 +21,6 @@ Write-Host "built dist\$name.zip"
 $bench = "basidekick-bench-$version-windows-x86_64"
 if (Test-Path "dist\$bench") { Remove-Item -Recurse -Force "dist\$bench" }
 New-Item -ItemType Directory -Force "dist\$bench" | Out-Null
-Copy-Item target\release\basidekick-bench.exe, packaging\bench\README.txt, docs\trials.md, LICENSE-MIT, LICENSE-APACHE "dist\$bench"
+Copy-Item target\release\basidekick-bench.exe, "packaging\bench\Open BASidekick Bench.bat", packaging\bench\README.txt, docs\trials.md, LICENSE-MIT, LICENSE-APACHE "dist\$bench"
 Compress-Archive -Force -Path "dist\$bench" -DestinationPath "dist\$bench.zip"
 Write-Host "built dist\$bench.zip"

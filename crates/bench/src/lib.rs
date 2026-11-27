@@ -10,18 +10,24 @@
 //! - [`task`] is a job with a known answer, and the building a seed makes of it.
 //! - [`score`] judges a run from what the building recorded.
 //! - [`check`] proves a task can be solved, and that the shortcuts fail.
+//! - [`trials`] runs a model through tasks and keeps every result.
+//! - [`report`] adds results up, in a terminal, as JSON and as a page.
+//! - [`app`] is all of that in a browser window, for whoever wants one.
 //!
 //! The building's clock moves only when the agent waits, so the same calls
 //! on the same building and seed give the same answers every time.
 
+pub mod app;
 pub mod check;
 pub mod mcp;
 pub mod names;
 pub mod ollama;
+pub mod report;
 pub mod score;
 pub mod station;
 pub mod task;
 pub mod tools;
+pub mod trials;
 
 use bask_sim::Package;
 use std::path::Path;

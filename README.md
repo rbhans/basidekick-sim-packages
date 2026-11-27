@@ -283,7 +283,8 @@ For a job with a known answer and a score, `run` takes a task in place of a buil
 | `trials <model>` | A local model through every case of every task, several times each |
 | `list` | The tasks and their cases |
 | `check` | Proves the tasks: every case solvable, every shortcut failing |
-| `report <files>` | Adds result files up, an agent at a time: how often it got it right, whether it did every time, and whether it did harm |
+| `report <files or folders>` | Adds result files up, an agent at a time: how often it got it right, whether it did every time, and whether it did harm. `--html <file>` writes them as one page |
+| `app` | All of it from a page in your browser, served to this computer only |
 | `look <task>` | For writing tasks: a case's building as the agent finds it, with its answer |
 
 | Tool | Does |
@@ -315,6 +316,14 @@ basidekick-bench trials <model>                        # every case of every tas
 ```
 
 `trials` runs a model through all 75 cases the way [docs/trials.md](docs/trials.md) lays down: the same seeds, trials, prompt and settings for every model, with every result kept in `trials/<model>/` and added up at the end. Stopped part way, it carries on where it was. `report` says how often the model got it right, whether it did every time, and whether it did harm.
+
+**In a browser,** for whoever would sooner not use a terminal: `basidekick-bench app` opens a page at `http://localhost:7411` with three parts.
+
+- **Run a model:** pick one of the models Ollama has, then one task or the whole of the trials. It shows the runs as they finish, and can be stopped and carried on.
+- **Reports:** the three numbers for each model, the runs it got wrong sorted by what went wrong, and every run opening to its job, its answer, each check, each call and what the model said. A report saves as one page to keep or send, the same one `report --html` writes.
+- **Your own agent:** pick a building or a task and any limits, and copy the settings for an MCP client.
+
+The page is served to this computer only and loads nothing from the internet. Results stay in `trials/` and `bench-results/` in the folder it was started in, or the one `--folder` names.
 
 **A task** (`tasks/*.toml`) is one brief, such as "the open office is too cold", over several cases the seed picks from: a failed part, a command someone left on, a unit a service tech locked off, or nothing wrong. Each calls for something different: fix it, report it and leave it, or say nothing's wrong. Around it the building has other holds and old alarms that aren't the answer.
 

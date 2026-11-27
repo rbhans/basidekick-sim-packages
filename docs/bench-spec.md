@@ -379,16 +379,18 @@ It says what was tested on a simulated building, and makes no claim about the re
 
 ## What people see
 
-The program has no window. People read two things:
+The building has no window: the agent gets tools, and nobody watches a floor plan. What people read is the results, three ways from the same numbers:
 
 - **The scorecard** in the terminal, beside the JSON result.
-- **A run report**, later: one HTML file the program writes, with what the agent did laid over the trends, for working out why a run failed.
+- **A report page:** `report --html` writes one file with the three numbers, the runs sorted by what went wrong, and every run with its job, answer, checks and calls. It holds its own data and loads nothing, so it can be kept, sent or put on a site.
+- **The same page as the program's window:** `basidekick-bench app` serves it to this computer, with a model picked and run from it and the settings for a person's own agent. It is for whoever would sooner not use a terminal, and it does nothing the commands don't.
 
-Nothing else gets a visual. Profiles, names, tasks and the tools are for the agent, and are data and text.
+Not built: what the agent did laid over the trends, for working out why a run failed. Profiles, names, tasks and the tools are for the agent, and are data and text.
 
 ## Out of scope
 
-- A window, or screens that look like any platform's
+- A window onto the building, or screens that look like any platform's. The page is for setting a run up and reading its results
+- A desktop app of its own. The page is in a browser, so it is the same on all three platforms and on a computer with no screen that is reached from another
 - A hosted version or accounts. Trials is a page on basidekick.com fed by this program's result files (see "The Trials page and the write-up"), and nothing is hosted here
 - Grading free text with a model
 - Engineering-grade physics
@@ -656,6 +658,17 @@ From "What the field says" and "What the page says about a model".
   - A room with a shift in it stays warm for hours after the heating sets back, so the Warehouse task is in the morning, not the evening.
   - The Warehouse's break room keeps itself warm, so the task is the shipping office only.
 
+### A page in the browser
+
+- **`report --html`** writes the report as one page: the model and its settings, the three numbers, the runs it got wrong sorted, each task, tier and kind of case, every prompt, and every run opening to its job, answer, checks, measures, changes and calls. It takes folders as well as files.
+- **`basidekick-bench app`** serves that page to this computer (`app.rs`) with two more parts: a model picked from the ones Ollama has and run, as one task or the trials, with progress, a stop and a carry-on; and the settings for a person's own agent, made from a building or task and any limits. A report saves from it as the one page.
+- **One page, not two designs.** The file `report --html` writes and the page `app` serves are the same file (`page.html`), which asks the program for its data when it is served and carries it when it is saved. The Trials page on the site can take its layout from it.
+- **Branded as BASidekick:** the wordmark, the ink and paper grounds and the one accent, with the system's own type so that it loads nothing.
+- **Kept to this computer.** It listens on 127.0.0.1 only, turns away a request that asked for it by any other name, starts or stops nothing unless the request is from its own page, and reads no file but a result in `trials/` or `bench-results/`. What a model wrote is put on the page as text and never as markup.
+- **Still one program with no runtime:** the server is plain HTTP over the standard library, as the Ollama client is.
+- **`run --out` takes a folder** as well as a file, so an agent started by a client can number its results where the page looks for them.
+- **A set can be stopped** between a model's replies. The run that was stopped leaves no file and is run again the next time, which is the procedure's own rule for a run that never finished.
+
 Not done yet: the rest of the ceiling (see "Keeping it hard"), and the cheating run as its own script. Its job is done today by tests that the tools give nothing away with a job on.
 
 ## Decisions
@@ -673,6 +686,8 @@ Not done yet: the rest of the ceiling (see "Keeping it hard"), and the cheating 
 11. **The big building is the Bench's own.** It isn't one of the Sim's: 166 controllers is too many to be worth a window, and the Sim's tests run every one of its buildings for days.
 12. **How the agent worked is reported, not graded.** Looking before writing, reading back, and looking where the evidence is are measures beside the score. Pass or fail stays with the building.
 13. **An indication, not a ranking and not a pass: everyday use, not a study.** It is described as a practical check and never as a benchmark, a leaderboard or a certificate. The page says how often a model got it right, whether it did every time, and whether it did harm, and shows where it failed. It doesn't order models by score and doesn't certify one.
+
+14. **The page is in a browser, not a window of its own and not a screen in the Sim's app.** One page does for the saved report, the program's own window and the layout of the site's page. It works on a computer with no screen, and the Bench stays a download of a few megabytes that doesn't need the Sim.
 
 ## Open
 

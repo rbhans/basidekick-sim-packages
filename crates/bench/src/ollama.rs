@@ -14,6 +14,8 @@ use crate::tools::{Over, Session};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// Said to the model at the start of a job.
@@ -24,6 +26,8 @@ pub const SANDBOX: &str = "You are at the operator's workstation of a building's
 pub const NUDGE: &str = "Carry on with the tools. When you have finished, call submit.";
 /// How many times it is nudged before the run is left as it stands.
 pub const NUDGES: u32 = 3;
+/// What a run ends with when a person stopped it.
+pub const STOPPED: &str = "stopped before it was done";
 
 /// A model, where it is served, and how it is run.
 #[derive(Clone, Debug)]
@@ -37,6 +41,8 @@ pub struct Model {
     pub context: u32,
     /// The most replies taken from it in one session.
     pub replies: u32,
+    /// Set by a person to stop it: looked at before each reply is asked for.
+    pub stop: Option<Arc<AtomicBool>>,
 }
 
 impl Model {
@@ -47,7 +53,22 @@ impl Model {
             think: None,
             context: 65_536,
             replies: 80,
+            stop: None,
         }
+    }
+
+    /// The name its changes are kept under: its own, with its thinking
+    /// level when one was set.
+    pub fn seat_name(&self) -> String {
+        match &self.think {
+            Some(level) => format!("{} (thinking {level})", self.name),
+            None => self.name.clone(),
+        }
+    }
+
+    /// Whether a person has stopped it.
+    pub fn stopped(&self) -> bool {
+        self.stop.as_ref().is_some_and(|s| s.load(Ordering::SeqCst))
     }
 
     /// What this is, for a result: the model as Ollama describes it, the
@@ -129,6 +150,9 @@ impl Model {
         let mut nudged = 0;
         let mut last = String::new();
         for _ in 0..self.replies {
+            if self.stopped() {
+                return Err(STOPPED.into());
+            }
             let mut body = json!({
                 "model": self.name, "messages": messages, "tools": tools, "stream": false,
                 "options": {"num_ctx": self.context},
@@ -184,6 +208,65 @@ impl Model {
         }
         Ok(last)
     }
+}
+
+/// Puts the model in the seat and works the session with it. Returns what
+/// it said last.
+pub fn seat(
+    session: &mut Session,
+    model: &Model,
+    about: &Value,
+    agent: Option<&str>,
+    log: Option<&str>,
+) -> Result<String, String> {
+    session
+        .station
+        .set_agent(agent.unwrap_or(&model.seat_name()));
+    if session.about.is_none() {
+        session.about = Some(about.clone());
+    }
+    let mut file = match log {
+        Some(path) => Some(std::fs::File::create(path).map_err(|e| format!("{path}: {e}"))?),
+        None => None,
+    };
+    model.drive(session, file.as_mut().map(|f| f as &mut dyn Write))
+}
+
+/// What Ollama at `host` is and the models it has, each with whether it
+/// can call tools. Fails if Ollama isn't there.
+pub fn models(host: &str) -> Result<Value, String> {
+    let version = get(host, "/api/version")?;
+    let tags = get(host, "/api/tags")?;
+    let models: Vec<Value> = tags["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|m| {
+            let name = m["name"].as_str().unwrap_or_default();
+            let shown = post(host, "/api/show", &json!({"model": name})).unwrap_or_default();
+            let can: Vec<&str> = shown["capabilities"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            // the list leaves a model's details blank where asking of the one model gives them
+            let detail = |key: &str| {
+                [&m["details"][key], &shown["details"][key]]
+                    .into_iter()
+                    .find_map(|v| v.as_str().filter(|text| !text.is_empty()))
+            };
+            json!({
+                "name": name,
+                "parameters": detail("parameter_size"),
+                "quantization": detail("quantization_level"),
+                "bytes": m["size"],
+                // a server too old to say is taken at its word when a run starts
+                "calls_tools": can.is_empty() || can.contains(&"tools"),
+            })
+        })
+        .collect();
+    Ok(json!({"version": version["version"], "models": models}))
 }
 
 /// Whether a run ended because the model gave its answer.

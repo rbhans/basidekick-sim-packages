@@ -43,6 +43,8 @@ basidekick-bench trials <model>                # the model's default thinking
 basidekick-bench trials <model> --think low    # or a named level
 ```
 
+`basidekick-bench app` does the same from a page in a browser: pick the model, start the trials, and read the report there.
+
 It needs Ollama running and nothing else. It writes one result file a run to `trials/<model>/`, with a log of what the model said beside each, picks up where it stopped if interrupted, and ends by writing `report.json`. On one computer the 450 runs take some hours.
 
 Changing the seeds, the trials, the tasks, the context or the replies (`--seeds`, `--trials`, `--tasks`, `--context`, `--replies`) makes it something other than this procedure, and the folder is named `...-not-the-procedure` so it can't be mistaken for one.
@@ -52,6 +54,7 @@ Changing the seeds, the trials, the tasks, the context or the replies (`--seeds`
 For each model, all of it:
 
 - **`report.json`:** the numbers below, what the model's client said of itself, and the list of runs.
+- **The report as a page** (`basidekick-bench report --html report.html trials/<model>`): the same numbers, with every run opening to its checks, its answer and its calls.
 - **Every result file:** the brief word for word, every check with its detail, the answer and its notes, every tool call with its arguments and the building's time, every change and proposal, and the measures.
 - **The command** that made them, and the program's version.
 

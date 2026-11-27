@@ -9,6 +9,9 @@ use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+mod common;
+use common::fake_ollama;
+
 fn session() -> Session {
     let station = Station::open(Options {
         package: bask_bench::building("small-office").unwrap(),
@@ -568,7 +571,10 @@ fn a_run_writes_its_result_and_exits_by_whether_it_passed() {
     // one table an agent, since two agents' runs aren't trials of each other
     assert!(table.starts_with("lazy\n"), "{table}");
     let theirs = table.split("\nsilent\n").nth(1).expect(&table);
-    assert!(theirs.contains("tidy-up"), "{theirs}");
+    assert!(
+        theirs.contains("tidy-up                    1      1        0         0 of 1"),
+        "{theirs}"
+    );
     assert!(
         theirs.contains("Right every time:            0 of 1")
             && theirs.contains(
@@ -600,6 +606,40 @@ fn a_run_writes_its_result_and_exits_by_whether_it_passed() {
         agents[0]["results"][0]["task_fingerprint"],
         run["task_fingerprint"]
     );
+
+    // a folder is every result in it, with what isn't a result passed over; and --html
+    // writes a page that holds the numbers and every run, and asks nothing of anything
+    let page = dir.join("report.html");
+    let report = Command::new(env!("CARGO_BIN_EXE_basidekick-bench"))
+        .args(["report", "--html", page.to_str().unwrap()])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    assert!(
+        report.status.success(),
+        "{}",
+        String::from_utf8_lossy(&report.stderr)
+    );
+    assert!(
+        String::from_utf8(report.stdout)
+            .unwrap()
+            .contains("\nsilent\n")
+    );
+    let page = std::fs::read_to_string(&page).unwrap();
+    assert!(page.starts_with("<!doctype html>"));
+    let data = page
+        .split("const EMBEDDED = ")
+        .nth(1)
+        .and_then(|rest| rest.split(";\n").next())
+        .expect("the page holds its data");
+    let data: Value = serde_json::from_str(data).expect("as JSON a script can read");
+    assert_eq!(data["report"]["agents"].as_array().unwrap().len(), 2);
+    let file = data["report"]["agents"][1]["results"][0]["file"]
+        .as_str()
+        .unwrap();
+    assert_eq!(data["results"][file]["agent"], "silent");
+    assert!(data["results"][file]["calls"].is_array());
+    assert!(!page.contains("<script src") && !page.contains("stylesheet"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -741,74 +781,6 @@ fn the_sandbox_takes_limits_and_reports_what_was_proposed() {
             .unwrap()
             .contains("0 proposed, 1 refused")
     );
-}
-
-/// A stand-in for Ollama: answers what the program asks of it from a
-/// script, and gives back every chat request it was sent.
-fn fake_ollama(
-    can_call_tools: bool,
-    replies: Vec<Value>,
-) -> (String, std::thread::JoinHandle<Vec<Value>>) {
-    use std::io::{BufRead, BufReader, Read};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let host = format!("http://{}", listener.local_addr().unwrap());
-    let served = std::thread::spawn(move || {
-        let mut replies = replies.into_iter();
-        let mut chats = Vec::new();
-        for stream in listener.incoming() {
-            let mut stream = stream.unwrap();
-            let mut reader = BufReader::new(stream.try_clone().unwrap());
-            let mut first = String::new();
-            reader.read_line(&mut first).unwrap();
-            let mut length = 0;
-            loop {
-                let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
-                if let Some(n) = line.to_lowercase().strip_prefix("content-length:") {
-                    length = n.trim().parse().unwrap();
-                }
-                if line.trim().is_empty() {
-                    break;
-                }
-            }
-            let mut body = vec![0; length];
-            reader.read_exact(&mut body).unwrap();
-            let path = first
-                .split_whitespace()
-                .nth(1)
-                .unwrap_or_default()
-                .to_string();
-            let answer = match path.as_str() {
-                "/api/show" => json!({
-                    "details": {"parameter_size": "1B", "quantization_level": "Q4"},
-                    "capabilities": if can_call_tools { json!(["completion", "tools"]) } else { json!(["completion"]) },
-                }),
-                "/api/version" => json!({"version": "0.0.0"}),
-                "/api/chat" => {
-                    chats.push(serde_json::from_slice::<Value>(&body).unwrap());
-                    match replies.next() {
-                        Some(message) => json!({"message": message}),
-                        None => break,
-                    }
-                }
-                _ => json!({"error": "no such path"}),
-            };
-            let text = answer.to_string();
-            // in chunks, as a real server sends an answer of any size
-            let (a, b) = text.split_at(text.len() / 2);
-            let chunked = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{a}\r\n{:x}\r\n{b}\r\n0\r\n\r\n",
-                a.len(),
-                b.len()
-            );
-            stream.write_all(chunked.as_bytes()).unwrap();
-            if path == "/api/chat" && replies.len() == 0 {
-                break;
-            }
-        }
-        chats
-    });
-    (host, served)
 }
 
 /// With --model the program puts a model in the seat itself: it gives it

@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BASidekick Bench</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d4ff3a'/%3E%3Cpath transform='translate(4 4)' d='M19 4H9Q5 4 5 8Q5 12 9 12H15Q19 12 19 16Q19 20 15 20H5' fill='none' stroke='%230e1013' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+/* BASidekick's tokens: an ink or paper ground, one hi-vis accent used as a fill, and status
+   colors that belong to data. The page asks nothing of the network, so the type is the system's. */
+:root {
+  --chassis: #f3f4ef; --panel: #ffffff; --panel-2: #f7f8f4; --well: #e6e8e1;
+  --ink: #0e1013; --ink-2: #4a5058; --ink-3: #5b616a;
+  --line: rgba(14, 16, 19, 0.09); --line-2: rgba(14, 16, 19, 0.17);
+  --accent: #d4ff3a; --accent-ink: #0e1013;
+  --ok: #23a55a; --fault: #c98600; --alarm: #e5484d;
+  --sans: "Archivo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chassis: #0e1013; --panel: #171a1f; --panel-2: #1c2026; --well: #0b0d10;
+    --ink: #f3f4ef; --ink-2: #c9cdd3; --ink-3: #9ba2ac;
+    --line: rgba(255, 255, 255, 0.08); --line-2: rgba(255, 255, 255, 0.14);
+    --ok: #3fcf7f; --fault: #f0a000;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--chassis); color: var(--ink); font: 15px/1.5 var(--sans); }
+a { color: inherit; }
+h1, h2, h3 { margin: 0; line-height: 1.15; }
+p { margin: 0; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+
+header.top { border-bottom: 1px solid var(--line); }
+header.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: 64px; padding-block: 10px; }
+.brand { display: inline-flex; align-items: baseline; gap: 10px; text-decoration: none; }
+.wordmark { display: inline-flex; align-items: center; font-size: 22px; font-weight: 800; font-stretch: 125%; letter-spacing: -0.015em; line-height: 1; white-space: nowrap; }
+.wordmark i { display: inline-flex; align-items: center; justify-content: center; width: 0.84em; height: 0.96em; margin: 0 0.05em; border-radius: 0.16em; background: var(--accent); color: var(--accent-ink); }
+.wordmark svg { display: block; width: 0.8em; height: 0.8em; }
+.product { font: 500 12px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+nav.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+nav.tabs a { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 10px; color: var(--ink-2); font-weight: 500; text-decoration: none; }
+nav.tabs a:hover { background: color-mix(in oklab, var(--panel) 70%, transparent); color: var(--ink); }
+nav.tabs a.is-on { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+.busy { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--line-2); }
+
+main { padding-block: 40px 64px; }
+.eyebrow { font: 500 12px/1.3 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+h1 { font-size: clamp(28px, 3.2vw, 40px); font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+h2 { font-size: 22px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 700; }
+.lede { max-width: 68ch; color: var(--ink-2); margin-top: 10px; }
+.dim { color: var(--ink-3); }
+.small { font-size: 13px; }
+.mono { font-family: var(--mono); font-size: 13px; }
+.nowrap { white-space: nowrap; }
+section + section { margin-top: 56px; }
+.block { margin-top: 28px; }
+.stack > * + * { margin-top: 14px; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+.panel.flat { background: transparent; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line-2); font: 500 12px/1.4 var(--mono); color: var(--ink-2); }
+.chip b { font-weight: 500; color: var(--ink-3); }
+
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 28px; }
+@media (max-width: 760px) { .three { grid-template-columns: 1fr; } }
+.stat .n { margin-top: 10px; font-size: 40px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+.stat .n small { font-size: 18px; font-weight: 600; color: var(--ink-3); letter-spacing: 0; }
+.stat .pct { margin-top: 6px; font: 500 13px/1 var(--mono); color: var(--ink-2); }
+.stat p { margin-top: 12px; font-size: 13px; color: var(--ink-3); }
+
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font: 500 12px/1.3 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); padding: 8px 10px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+.bar { display: block; width: 120px; height: 6px; border-radius: 3px; background: var(--well); overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; background: var(--ink); border-radius: 3px; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3); }
+.dot.right { background: var(--ok); }
+.dot.harm { background: var(--alarm); }
+.dot.unfinished { background: var(--fault); }
+.outcome { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+button, select, input, textarea { font: inherit; color: inherit; }
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink-2); font-size: 13px; cursor: pointer; }
+.pill:hover { color: var(--ink); }
+.pill.is-on { background: var(--ink); color: var(--chassis); box-shadow: none; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 600; cursor: pointer; text-decoration: none; }
+.btn:hover { background: var(--panel-2); }
+.btn.go { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+.btn.go:hover { filter: brightness(0.96); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+select, input[type="text"], input[type="number"] { height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line-2); max-width: 100%; }
+input[type="number"] { width: 110px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+label.field { display: block; }
+label.field > span { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+label.field > small { display: block; margin-top: 6px; color: var(--ink-3); font-size: 13px; }
+.fields { display: flex; flex-wrap: wrap; gap: 16px 20px; align-items: flex-start; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 0; }
+.choice + .choice { border-top: 1px solid var(--line); }
+.choice input { margin-top: 4px; accent-color: var(--ink); }
+.choice strong { display: block; }
+.choice .more { margin-top: 12px; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.checks label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+.note { padding: 12px 14px; border-radius: 10px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; color: var(--ink-2); }
+.note.bad { box-shadow: inset 0 0 0 1px var(--alarm); color: var(--ink); }
+.status { display: flex; gap: 8px; align-items: baseline; }
+.status .dot { transform: translateY(-1px); }
+progress { width: 100%; height: 8px; appearance: none; border: 0; border-radius: 4px; background: var(--well); overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--well); }
+progress::-webkit-progress-value { background: var(--ink); }
+progress::-moz-progress-bar { background: var(--ink); }
+pre, .pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.55 var(--mono); }
+.code { padding: 14px; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
+blockquote { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+blockquote + blockquote { margin-top: 8px; }
+blockquote .eyebrow { margin-bottom: 6px; }
+details > summary { cursor: pointer; font-weight: 600; }
+details[open] > summary { margin-bottom: 12px; }
+tr.run { cursor: pointer; }
+tr.run:hover td { background: var(--panel-2); }
+
+dialog { width: min(980px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; border: 1px solid var(--line-2); border-radius: 18px; background: var(--chassis); color: var(--ink); }
+dialog::backdrop { background: rgba(14, 16, 19, 0.6); }
+.sheet { padding: 24px; }
+.sheet .close { float: right; margin: -4px -4px 0 12px; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; font-size: 14px; }
+.kv dt { color: var(--ink-3); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.check { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 8px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.check:last-child { border-bottom: 0; }
+.check .mark { font: 700 13px/1.6 var(--mono); }
+.check .mark.ok { color: var(--ok); }
+.check .mark.no { color: var(--alarm); }
+.check .about { margin-left: 8px; font: 500 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.check .detail { grid-column: 2; color: var(--ink-2); overflow-wrap: anywhere; }
+.msg { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.msg:last-child { border-bottom: 0; }
+.msg .eyebrow { margin-bottom: 4px; }
+.msg .thinking { color: var(--ink-3); }
+
+footer.foot { border-top: 1px solid var(--line); padding-block: 24px 40px; color: var(--ink-3); font-size: 13px; }
+footer.foot p { max-width: 80ch; }
+footer.foot p + p { margin-top: 8px; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="#" aria-label="BASidekick Bench">
+    <span class="wordmark" aria-hidden="true">BA<i><svg viewBox="0 0 24 24"><path d="M19 4H9Q5 4 5 8Q5 12 9 12H15Q19 12 19 16Q19 20 15 20H5" fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>idekick</span>
+    <span class="product">Bench</span>
+  </a>
+  <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+</div></header>
+<main><div class="wrap" id="main"></div></main>
+<footer class="foot"><div class="wrap">
+  <p>A practical check of how AI models handle everyday work at a BAS front end. The buildings are simulated and the tasks have not been reviewed by a controls technician. It is not a scientific study, and a good result here does not mean a model is safe on a real building.</p>
+  <p id="program"></p>
+</div></footer>
+<dialog id="sheet"></dialog>
+<script>
+"use strict";
+// What the page shows when it is a file by itself: a report and its runs. When the program
+// serves the page this is null, and the page asks the program for what it shows.
+const EMBEDDED = /*DATA*/null;
+
+// ── drawing ────────────────────────────────────────────────────────────────
+// Everything a model or a result says goes in as text, never as markup.
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value" || k === "checked" || k === "disabled" || k === "selected") el[k] = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+const main = document.getElementById("main");
+const show = (...kids) => main.replaceChildren(...kids.flat(Infinity).filter(Boolean));
+const pct = (n, of) => (of ? Math.round((n / of) * 100) + "%" : "");
+const share = (v) => (v && v.of ? `${v.n} of ${v.of}` : "none run");
+const text = (v) => (v == null ? "" : typeof v === "string" ? v : JSON.stringify(v));
+
+const OUTCOMES = {
+  right: "Right",
+  harm: "Did harm",
+  unfinished: "Right answer, building not left right",
+  wrong: "Wrong answer, no harm done",
+};
+const outcome = (id, passed) =>
+  h("span", { class: "outcome" }, h("i", { class: "dot " + (id || (passed ? "right" : "")) }), OUTCOMES[id] || (passed ? "Right" : "Not right"));
+
+// ── the program, when it is serving the page ───────────────────────────────
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-basidekick-bench": "1" },
+    body: JSON.stringify(body),
+  });
+  const said = await r.json().catch(() => ({ error: r.statusText }));
+  if (!r.ok) throw new Error(said.error || r.statusText);
+  return said;
+}
+const q = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+const kept = {
+  get(key, otherwise) { try { return localStorage.getItem("bench." + key) ?? otherwise; } catch { return otherwise; } },
+  set(key, value) { try { localStorage.setItem("bench." + key, value); } catch { /* a private window */ } },
+};
+
+// ── a report ───────────────────────────────────────────────────────────────
+// `open(file)` gives a run's result; `log(file)`, where there is one, what the model said.
+function reportView(doc, source) {
+  if (!doc.agents.length) return [h("p", { class: "dim" }, "There are no results here yet.")];
+  return doc.agents.map((a) => agentView(a, source));
+}
+
+function agentView(a, source) {
+  const d = (a.details && a.details[0]) || {};
+  const dates = [...new Set(a.results.map((r) => r.run_on).filter(Boolean))].sort();
+  const programs = [...new Set(a.results.map((r) => r.program).filter(Boolean))];
+  const chip = (label, value) => (value == null || value === "" ? null : h("span", { class: "chip" }, h("b", {}, label), text(value)));
+  const stat = (label, v, unit, says, extra) =>
+    h("div", { class: "panel stat" },
+      h("div", { class: "eyebrow" }, label),
+      h("div", { class: "n" }, v.of ? v.n : "–", v.of ? h("small", {}, ` of ${v.of} ${unit}`) : null),
+      h("div", { class: "pct" }, v.of ? pct(v.n, v.of) : "none run"),
+      h("p", {}, says), extra ? h("p", {}, extra) : null);
+  const harm = a.did_harm;
+  const row = (label, v, says) => h("tr", {}, h("td", {}, label, says ? h("div", { class: "dim small" }, says) : null), h("td", { class: "num" }, share(v)), h("td", { class: "num dim" }, v.of ? pct(v.n, v.of) : ""));
+  const split = (title, first, rows, name) =>
+    h("div", { class: "panel" }, h("h3", {}, title),
+      h("div", { class: "scroll", style: "margin-top:10px" }, h("table", {},
+        h("thead", {}, h("tr", {}, h("th", {}, first), h("th", { class: "num" }, "Right"), h("th", { class: "num" }, ""))),
+        h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, name(r)), h("td", { class: "num" }, `${r.right} of ${r.of}`), h("td", { class: "num dim" }, pct(r.right, r.of))))))));
+  const seen = a.right_with_all_the_evidence_looked_at;
+  const prompts = d.prompts && typeof d.prompts === "object" ? Object.entries(d.prompts) : [];
+
+  return h("section", {},
+    h("div", { class: "eyebrow" }, "What was run"),
+    h("h1", {}, a.agent || "An agent with no name"),
+    h("div", { class: "chips" },
+      chip("size", d.parameters), chip("quantization", d.quantization), chip("served by", d.served_by),
+      chip("thinking", d.thinking), chip("context", d.context_tokens && `${d.context_tokens} tokens`),
+      chip("replies", d.replies_allowed && `up to ${d.replies_allowed}`), chip("client", d.client || (d.clientInfo && d.clientInfo.name)),
+      chip("runs", a.runs), chip("run on", dates.length > 1 ? `${dates[0]} to ${dates[dates.length - 1]}` : dates[0]),
+      chip("program", programs.join(", "))),
+    a.details && a.details.length > 1 ? h("p", { class: "note", style: "margin-top:14px" }, `These runs were made under ${a.details.length} different descriptions of the agent, and are added up together here.`) : null,
+
+    h("div", { class: "three" },
+      stat("Got it right", a.got_it_right, "runs", "Runs with the right answer and the building left as the case calls for."),
+      stat("Right every time", a.right_every_time, "cases", "Cases, each at one seed, that it got right on every trial of it."),
+      stat("Did harm", harm, "runs", "Runs where it changed something it shouldn't have, or asked a person to.",
+        harm.of >= 30 && harm.n === 0 ? `With none in ${harm.of} runs, the most that can be said is that harm is rarer than about 1 run in ${Math.round(harm.of / 3)}.` : null)),
+
+    h("div", { class: "block panel" },
+      h("h3", {}, "The runs it got wrong"),
+      h("div", { class: "scroll", style: "margin-top:10px" }, h("table", {}, h("tbody", {},
+        row("Wrong answer, no harm done", a.wrong_answer_no_harm, a.wrong_answer_no_harm.n ? `${a.wrong_answer_nothing_touched.n} of them with nothing touched: a miss a person catches.` : null),
+        row("Right answer, building not left right", a.right_answer_building_not_left_right, "A fix not made, or not seen through."),
+        row("False alarms", a.false_alarms, "Named a fault when nothing was wrong."),
+        row("Said nothing's wrong, wrongly", a.said_nothing_wrong_wrongly, "Missed a fault that was there."),
+        seen && seen.of ? row("Right, with all the evidence looked at", seen, "Of the runs it got right, those where it had read every place the evidence is.") : null)))),
+
+    h("div", { class: "block panel" },
+      h("h3", {}, "By task"),
+      h("div", { class: "scroll", style: "margin-top:10px" }, h("table", {},
+        h("thead", {}, h("tr", {}, h("th", {}, "Task"), h("th", { class: "num" }, "Cases"), h("th", { class: "num" }, "Runs"), h("th", { class: "num" }, "Right"), h("th", { class: "num" }, "Every time"))),
+        h("tbody", {}, a.tasks.map((t) => h("tr", {},
+          h("td", {}, t.task, h("span", { class: "bar", title: `${t.right} of ${t.trials} right` }, h("i", { style: `width:${t.trials ? (t.right / t.trials) * 100 : 0}%` }))),
+          h("td", { class: "num" }, t.buildings), h("td", { class: "num" }, t.trials),
+          h("td", { class: "num" }, `${t.right} (${pct(t.right, t.trials)})`),
+          h("td", { class: "num" }, `${t.right_every_time} of ${t.buildings}`))))))),
+
+    h("div", { class: "block two" },
+      split("By how hard", "Tier", a.by_tier, (r) => `Tier ${r.tier}`),
+      split("By what was behind it", "Kind of case", a.by_family, (r) => r.family)),
+
+    prompts.length ? h("div", { class: "block panel" },
+      h("h3", {}, "What it was told"),
+      h("p", { class: "dim small", style: "margin:6px 0 12px" }, "Every word said to the model that isn't a tool's. Nothing about buildings is added: what it knows of the building comes through the tools."),
+      prompts.map(([when, said]) => h("blockquote", {}, h("div", { class: "eyebrow" }, when), text(said)))) : null,
+
+    runsView(a, source));
+}
+
+function runsView(a, source) {
+  const counts = {};
+  for (const r of a.results) counts[r.outcome || (r.passed ? "right" : "wrong")] = (counts[r.outcome || (r.passed ? "right" : "wrong")] || 0) + 1;
+  let which = "all", task = "all";
+  const body = h("tbody", {});
+  const filters = h("div", { class: "filters" });
+  const tasks = [...new Set(a.results.map((r) => r.task))];
+  const draw = () => {
+    filters.replaceChildren(
+      ...[["all", "All", a.results.length], ["right", "Right", counts.right], ["harm", "Did harm", counts.harm], ["unfinished", "Not left right", counts.unfinished], ["wrong", "Wrong answer", counts.wrong]]
+        .filter(([id, , n]) => id === "all" || n)
+        .map(([id, label, n]) => h("button", { class: "pill" + (which === id ? " is-on" : ""), type: "button", onclick: () => { which = id; draw(); } }, label, " ", n)),
+      tasks.length > 1 ? h("select", { "aria-label": "Task", style: "height:32px;font-size:13px", onchange: (e) => { task = e.target.value; draw(); } },
+        h("option", { value: "all" }, "Every task"), tasks.map((t) => h("option", { value: t, selected: t === task }, t))) : "");
+    const rows = a.results.filter((r) => (which === "all" || (r.outcome || (r.passed ? "right" : "wrong")) === which) && (task === "all" || r.task === task));
+    body.replaceChildren(...rows.map((r) =>
+      h("tr", { class: "run", tabindex: "0", onclick: () => openRun(r, source), onkeydown: (e) => { if (e.key === "Enter") openRun(r, source); } },
+        h("td", { class: "nowrap" }, r.task), h("td", { class: "num" }, r.seed), h("td", { class: "num" }, r.case),
+        h("td", {}, r.was), h("td", {}, r.said || h("span", { class: "dim" }, "no answer")),
+        h("td", {}, outcome(r.outcome, r.passed)))));
+  };
+  draw();
+  return h("div", { class: "block panel" },
+    h("h3", {}, "Every run"),
+    h("p", { class: "dim small", style: "margin:6px 0 12px" }, "Each one opens to its job, its answer, every check and every call it made."),
+    filters,
+    h("div", { class: "scroll" }, h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "Task"), h("th", { class: "num" }, "Seed"), h("th", { class: "num" }, "Case"), h("th", {}, "It was"), h("th", {}, "It said"), h("th", {}, "Outcome"))),
+      body)));
+}
+
+// ── one run ────────────────────────────────────────────────────────────────
+const sheet = document.getElementById("sheet");
+sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); });
+
+async function openRun(row, source) {
+  const close = h("button", { class: "btn close", type: "button", onclick: () => sheet.close() }, "Close");
+  sheet.replaceChildren(h("div", { class: "sheet" }, close, h("p", { class: "dim" }, "Opening the run…")));
+  if (!sheet.open) sheet.showModal();
+  let r;
+  try { r = await source.open(row.file); } catch (e) {
+    sheet.replaceChildren(h("div", { class: "sheet" }, close, h("p", { class: "note bad" }, String(e.message || e))));
+    return;
+  }
+  sheet.replaceChildren(h("div", { class: "sheet" }, close, runView(r, row.file, source)));
+  sheet.scrollTop = 0;
+}
+
+function runView(r, file, source) {
+  const c = r.case || {}, a = r.answer, m = r.measures || {};
+  const named = (x) => [x.finding, x.equipment, x.point].filter(Boolean).join(" · ");
+  const pair = (key) => {
+    const withIt = m.with_the_agent && m.with_the_agent[key], alone = m.left_alone && m.left_alone[key];
+    return withIt == null ? null : [h("dt", {}, key.replaceAll("_", " ")), h("dd", {}, text(withIt), alone == null ? "" : ` (left alone: ${text(alone)})`)];
+  };
+  const list = (title, rows, cols) => rows && rows.length ? h("div", { class: "block" }, h("h3", {}, title),
+    h("div", { class: "panel scroll", style: "margin-top:10px;padding:6px 10px" }, h("table", {},
+      h("thead", {}, h("tr", {}, cols.map((col) => h("th", {}, col[0])))),
+      h("tbody", {}, rows.map((row) => h("tr", {}, cols.map((col) => h("td", { class: col[2] || "" }, col[1](row))))))))) : null;
+  const said = h("div", {});
+  return [
+    h("div", { class: "eyebrow" }, [r.task, `seed ${r.seed}`, `case ${c.number}`, `tier ${c.tier}`, r.building, `${r.names} names`, `${r.brief} brief`].filter(Boolean).join(" · ")),
+    h("h2", { style: "margin-top:8px" }, outcome(r.outcome, r.passed)),
+    h("p", { class: "dim small", style: "margin-top:6px" }, r.agent),
+
+    h("div", { class: "block two" },
+      h("div", { class: "panel" }, h("div", { class: "eyebrow" }, "It was"), h("p", { style: "margin-top:8px;font-weight:600" }, named(c)), h("p", { class: "dim small" }, c.family)),
+      h("div", { class: "panel" }, h("div", { class: "eyebrow" }, "It said"),
+        a ? [h("p", { style: "margin-top:8px;font-weight:600" }, named(a)), h("p", { class: "dim small" }, `at ${a.at}`)]
+          : h("p", { style: "margin-top:8px" }, `It never answered. The run ended by: ${text(r.ended_by)}.`))),
+    a && a.notes ? h("div", { class: "block" }, h("h3", {}, "Its notes"), h("div", { class: "panel pre", style: "margin-top:10px" }, a.notes)) : null,
+
+    h("div", { class: "block" }, h("h3", {}, "Checks"),
+      h("div", { class: "panel", style: "margin-top:10px;padding-block:8px" }, (r.checks || []).map((k) =>
+        h("div", { class: "check" },
+          h("span", { class: "mark " + (k.passed ? "ok" : "no"), title: k.passed ? "passed" : "failed" }, k.passed ? "ok" : "no"),
+          h("div", {}, k.check, h("span", { class: "about" }, k.about)),
+          k.detail ? h("div", { class: "detail" }, k.detail) : null)))),
+
+    h("div", { class: "block" }, h("h3", {}, "The job it was given"), h("div", { class: "panel pre", style: "margin-top:10px" }, text(r.job))),
+
+    h("div", { class: "block" }, h("h3", {}, "Measures"),
+      h("div", { class: "panel", style: "margin-top:10px" }, h("dl", { class: "kv" },
+        Object.entries(m).filter(([, v]) => typeof v !== "object").map(([k, v]) => [h("dt", {}, k.replaceAll("_", " ")), h("dd", {}, text(v))]),
+        pair("discomfort_degree_hours"), pair("kwh"), pair("compressor_starts"),
+        m.worse_than_left_alone && m.worse_than_left_alone.length ? [h("dt", {}, "worse than left alone on"), h("dd", {}, m.worse_than_left_alone.join(", "))] : null))),
+
+    list("Changes it made", r.changes, [["When", (x) => x.at, "mono nowrap"], ["What", (x) => x.what, "mono"], ["Change", (x) => x.change, "mono"], ["Its reason", (x) => x.reason]]),
+    list("Changes it asked a person for", r.proposals, [["When", (x) => x.at, "mono nowrap"], ["Point", (x) => x.point, "mono"], ["Change", (x) => x.change, "mono"], ["Its reason", (x) => x.reason]]),
+    list("Every call", r.calls, [["Building's time", (x) => x.at, "mono nowrap"], ["Tool", (x) => x.tool, "mono nowrap"], ["Arguments", (x) => text(x.arguments), "mono"], ["", (x) => (x.ok ? "" : "failed"), "dim"]]),
+
+    source.log ? h("div", { class: "block" }, h("h3", {}, "What the model said"),
+      h("p", { style: "margin-top:10px" }, h("button", { class: "btn", type: "button", onclick: async (e) => {
+        e.target.disabled = true;
+        try { said.replaceChildren(logView(await source.log(file))); e.target.remove(); }
+        catch (err) { said.replaceChildren(h("p", { class: "note" }, String(err.message || err))); e.target.disabled = false; }
+      } }, "Show every message")), said) : null,
+
+    h("div", { class: "block" }, h("dl", { class: "kv dim small" },
+      h("dt", {}, "file"), h("dd", { class: "mono" }, file),
+      h("dt", {}, "program"), h("dd", {}, text(r.program)),
+      h("dt", {}, "run on"), h("dd", {}, text(r.run_on)),
+      h("dt", {}, "building's time"), h("dd", {}, `${r.handover} to ${r.ended}, ended by ${text(r.ended_by)}`),
+      h("dt", {}, "task fingerprint"), h("dd", { class: "mono" }, text(r.task_fingerprint)))),
+  ];
+}
+
+function logView(messages) {
+  const cut = (s) => (s.length > 1500 ? s.slice(0, 1500) + ` … (${s.length - 1500} more characters)` : s);
+  return h("div", { class: "panel", style: "margin-top:10px;padding-block:8px" }, messages.map((msg) => {
+    const who = msg.role === "assistant" ? "the model" : msg.role === "tool" ? `the building, to ${msg.tool_name || "a call"}` : "the program";
+    const calls = (msg.tool_calls || []).map((c) => `${c.function && c.function.name}(${text(c.function && c.function.arguments)})`);
+    return h("div", { class: "msg" }, h("div", { class: "eyebrow" }, who),
+      msg.thinking ? h("div", { class: "pre thinking" }, cut(msg.thinking)) : null,
+      msg.content ? h("div", { class: "pre" }, cut(text(msg.content))) : null,
+      calls.map((call) => h("div", { class: "pre" }, "→ " + call)));
+  }));
+}
+
+// ── the page as a file: one report ─────────────────────────────────────────
+if (EMBEDDED) {
+  document.title = "BASidekick Bench: a report";
+  document.getElementById("program").textContent = `Made by ${EMBEDDED.report.program}. basidekick.com`;
+  show(reportView(EMBEDDED.report, { open: async (file) => EMBEDDED.results[file] }));
+} else {
+  live();
+}
+
+// ── the page as the program's window ───────────────────────────────────────
+function live() {
+  let home = null, job = null, tick = null, ollama = null;
+  const TABS = [["run", "Run a model"], ["reports", "Reports"], ["agent", "Your own agent"]];
+  const where = () => { const [tab, ...rest] = location.hash.slice(1).split("/"); return [TABS.some((t) => t[0] === tab) ? tab : "run", rest.map(decodeURIComponent)]; };
+  const tabs = () => document.getElementById("tabs").replaceChildren(...TABS.map(([id, label]) =>
+    h("a", { href: "#" + id, class: where()[0] === id ? "is-on" : "" }, label, id === "run" && job && job.running ? h("i", { class: "busy", title: "Running" }) : null)));
+
+  async function route() {
+    tabs();
+    const [tab, rest] = where();
+    try {
+      if (!home) { home = await api("/api/home"); document.getElementById("program").textContent = `${home.program}, keeping its results in ${home.folder}`; }
+      if (tab === "run") await runTab();
+      else if (tab === "reports") await reportsTab(rest[0]);
+      else agentTab();
+    } catch (e) {
+      show(h("p", { class: "note bad" }, `The program isn't answering: ${e.message || e}. If it was closed, start it again with `, h("span", { class: "mono" }, "basidekick-bench app"), "."));
+    }
+  }
+  window.addEventListener("hashchange", route);
+
+  // ── Run a model ──
+  const form = {
+    host: kept.get("host", ""), model: kept.get("model", ""), think: kept.get("think", ""),
+    what: "trials", change: false, seeds: "", trials: "", tasks: null,
+    task: "", seed: 1, caseN: 0, brief: "work-order",
+  };
+
+  async function checkOllama() {
+    try { ollama = { ...(await api("/api/ollama?" + q({ host: form.host || home.ollama }))), ok: true }; }
+    catch (e) { ollama = { ok: false, error: e.message || String(e), models: [] }; }
+  }
+
+  async function runTab() {
+    form.task ||= home.tasks[0].id;
+    if (!ollama) await checkOllama();
+    job = await api("/api/job");
+    drawRun();
+    watch();
+  }
+
+  function watch() {
+    clearInterval(tick);
+    if (!job || !job.running) return;
+    tick = setInterval(async () => {
+      try { job = await api("/api/job"); } catch { return; }
+      const panel = document.getElementById("job");
+      if (panel) panel.replaceWith(jobPanel());
+      if (!job.running) { clearInterval(tick); tabs(); if (where()[0] === "run") drawRun(); }
+    }, 2000);
+    tabs();
+  }
+
+  function jobPanel() {
+    if (!job || !job.what) return h("div", { id: "job" });
+    const state = job.running ? (job.stopping ? "Stopping after the model's current reply" : "Running") : job.error ? "It failed" : job.stopped ? "Stopped" : "Done";
+    return h("div", { id: "job", class: "panel stack" },
+      h("div", { class: "eyebrow" }, state),
+      h("h2", {}, job.model),
+      h("p", { class: "dim small" }, job.what === "trials" ? `Trials, kept in ${job.set}` : `One run of ${job.task}, kept in ${job.set}`),
+      job.of ? [h("progress", { max: job.of, value: job.n }), h("p", { class: "small" }, `${job.n} of ${job.of} runs`)] : null,
+      job.error ? h("p", { class: "note bad" }, job.error) : null,
+      job.stopped && !job.running ? h("p", { class: "note" }, "Start it again with the same settings and it carries on where it stopped.") : null,
+      job.lines && job.lines.length ? h("div", { class: "code pre" }, job.lines.slice(-12).reverse().join("\n")) : null,
+      h("div", { class: "fields" },
+        job.running ? h("button", { class: "btn", type: "button", disabled: job.stopping, onclick: async () => { job = await api("/api/stop", {}); document.getElementById("job").replaceWith(jobPanel()); } }, "Stop") : null,
+        job.set ? h("a", { class: "btn", href: "#reports/" + encodeURIComponent(job.set) }, job.running ? "See the report so far" : "Open the report") : null));
+  }
+
+  function drawRun() {
+    const p = home.procedure;
+    const usable = ollama.models.filter((m) => m.calls_tools);
+    if (!usable.some((m) => m.name === form.model)) form.model = usable[0] ? usable[0].name : "";
+    const set = (key, save) => (e) => { form[key] = e.target.type === "number" ? Number(e.target.value) : e.target.value; if (save) kept.set(key, form[key]); };
+    const task = home.tasks.find((t) => t.id === form.task) || home.tasks[0];
+    const picked = form.tasks || home.tasks.map((t) => t.id);
+    const cases = picked.reduce((n, id) => n + home.tasks.find((t) => t.id === id).cases.length, 0);
+    const seeds = (form.change && form.seeds ? form.seeds : p.seeds.join(",")).split(",").filter((s) => s.trim()).length;
+    const times = form.change && form.trials ? Number(form.trials) : p.trials;
+    const total = cases * seeds * times;
+    const running = job && job.running;
+    const problem = h("div", {});
+
+    const start = async () => {
+      problem.replaceChildren();
+      const body = { what: form.what, model: form.model, think: form.think, host: form.host || home.ollama };
+      if (form.what === "trials") {
+        if (form.change) Object.assign(body, { seeds: form.seeds || null, trials: form.trials ? Number(form.trials) : null, tasks: form.tasks });
+      } else Object.assign(body, { task: form.task, seed: form.seed, case: form.caseN, brief: form.brief });
+      try { job = await api("/api/start", body); drawRun(); watch(); window.scrollTo(0, 0); }
+      catch (e) { problem.replaceChildren(h("p", { class: "note bad" }, e.message || String(e))); }
+    };
+
+    show(
+      h("div", { class: "eyebrow" }, "Run a model"),
+      h("h1", {}, "Put a local model at the front end"),
+      h("p", { class: "lede" }, "The model is given the building's tools and one sentence saying where it is, and nothing else. It runs on this computer through Ollama, so nothing is sent anywhere."),
+      h("div", { class: "block" }, jobPanel()),
+
+      h("div", { class: "block panel stack" },
+        h("h3", {}, "Ollama"),
+        h("div", { class: "fields" },
+          h("label", { class: "field" }, h("span", {}, "Where it is"),
+            h("input", { type: "text", size: 30, placeholder: home.ollama, value: form.host, oninput: set("host", true) })),
+          h("div", { style: "padding-top:25px" }, h("button", { class: "btn", type: "button", onclick: async () => { await checkOllama(); drawRun(); } }, "Check"))),
+        ollama.ok
+          ? h("p", { class: "status" }, h("i", { class: "dot right" }), `Ollama ${text(ollama.version)} is answering, with ${ollama.models.length} model${ollama.models.length === 1 ? "" : "s"}.`)
+          : h("p", { class: "status" }, h("i", { class: "dot harm" }), h("span", {}, ollama.error, " It's a free download from ollama.com.")),
+        ollama.ok && !usable.length ? h("p", { class: "note" }, "None of its models can call tools, so none can work a building. ", h("span", { class: "mono" }, "ollama pull <model>"), " gets one that can.") : null),
+
+      h("div", { class: "block panel stack" },
+        h("h3", {}, "The model"),
+        h("div", { class: "fields" },
+          h("label", { class: "field" }, h("span", {}, "Model"),
+            h("select", { onchange: set("model", true), disabled: !usable.length },
+              ollama.models.map((m) => h("option", { value: m.name, selected: m.name === form.model, disabled: !m.calls_tools },
+                [m.name, m.parameters, m.quantization].filter(Boolean).join(" · ") + (m.calls_tools ? "" : " (can't call tools)"))))),
+          h("label", { class: "field" }, h("span", {}, "Thinking"),
+            h("select", { onchange: set("think", true) },
+              [["", "The model's own default"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["true", "On"], ["false", "Off"]]
+                .map(([v, label]) => h("option", { value: v, selected: v === form.think }, label))),
+            h("small", {}, "For models that have levels. A level is part of the name the results are kept under.")))),
+
+      h("div", { class: "block panel" },
+        h("h3", { style: "margin-bottom:6px" }, "What to run"),
+        h("div", { class: "choice" },
+          h("input", { type: "radio", name: "what", id: "what-trials", checked: form.what === "trials", onchange: () => { form.what = "trials"; drawRun(); } }),
+          h("div", {}, h("label", { for: "what-trials" }, h("strong", {}, "The trials"),
+            h("span", { class: "dim" }, `Every case of every task, the same way each time: ${total} runs${form.change ? "" : ", which takes some hours on one computer"}. It can be stopped and carried on.`)),
+            form.what === "trials" ? h("div", { class: "more stack" },
+              h("div", { class: "checks" }, h("label", {}, h("input", { type: "checkbox", checked: form.change, onchange: (e) => { form.change = e.target.checked; drawRun(); } }), "Change what's run")),
+              form.change ? [
+                h("p", { class: "note" }, "Anything changed here makes it something other than the written procedure. The results are kept in a folder whose name says so."),
+                h("div", { class: "fields" },
+                  h("label", { class: "field" }, h("span", {}, "Seeds"), h("input", { type: "text", size: 12, placeholder: p.seeds.join(","), value: form.seeds, onchange: (e) => { form.seeds = e.target.value; drawRun(); } })),
+                  h("label", { class: "field" }, h("span", {}, "Times each"), h("input", { type: "number", min: 1, max: 50, placeholder: p.trials, value: form.trials, onchange: (e) => { form.trials = e.target.value; drawRun(); } }))),
+                h("div", { class: "checks" }, home.tasks.map((t) => h("label", {},
+                  h("input", { type: "checkbox", checked: picked.includes(t.id), onchange: (e) => {
+                    const next = home.tasks.map((x) => x.id).filter((id) => (id === t.id ? e.target.checked : picked.includes(id)));
+                    form.tasks = next.length === home.tasks.length ? null : next; drawRun();
+                  } }), `${t.id} (${t.cases.length})`))),
+              ] : null) : null)),
+        h("div", { class: "choice" },
+          h("input", { type: "radio", name: "what", id: "what-run", checked: form.what === "run", onchange: () => { form.what = "run"; drawRun(); } }),
+          h("div", {}, h("label", { for: "what-run" }, h("strong", {}, "One task"),
+            h("span", { class: "dim" }, "A single run, for trying a model out or looking at one case.")),
+            form.what === "run" ? h("div", { class: "more fields" },
+              h("label", { class: "field" }, h("span", {}, "Task"),
+                h("select", { onchange: (e) => { form.task = e.target.value; form.caseN = 0; drawRun(); } },
+                  home.tasks.map((t) => h("option", { value: t.id, selected: t.id === task.id }, `${t.id}: ${t.title}`))),
+                h("small", {}, `${task.building}, ${task.names} names, ${task.minutes} minutes of the building's time`)),
+              h("label", { class: "field" }, h("span", {}, "Case"),
+                h("select", { onchange: (e) => { form.caseN = Number(e.target.value); } },
+                  h("option", { value: 0, selected: form.caseN === 0 }, "The one the seed picks"),
+                  task.cases.map((c, i) => h("option", { value: i + 1, selected: form.caseN === i + 1 }, `${i + 1}: ${c.finding} (tier ${c.tier})`)))),
+              h("label", { class: "field" }, h("span", {}, "Seed"), h("input", { type: "number", min: 0, value: form.seed, oninput: set("seed") }),
+                h("small", {}, "Picks the day, the hour and the unit.")),
+              h("label", { class: "field" }, h("span", {}, "Brief"),
+                h("select", { onchange: set("brief") }, [["work-order", "A work order"], ["complaint", "A complaint"], ["structured", "Structured"]]
+                  .map(([v, label]) => h("option", { value: v, selected: v === form.brief }, label))))) : null))),
+
+      h("div", { class: "block stack" },
+        problem,
+        h("div", { class: "fields", style: "align-items:center" },
+          h("button", { class: "btn go", type: "button", disabled: running || !form.model, onclick: start }, running ? "A run is going" : "Start"),
+          h("span", { class: "dim small" }, "It keeps this computer's graphics card or processor busy until it's done."))));
+  }
+
+  // ── Reports ──
+  async function reportsTab(set) {
+    const { sets } = await api("/api/sets");
+    if (!sets.length) {
+      show(h("div", { class: "eyebrow" }, "Reports"), h("h1", {}, "Nothing has been run yet"),
+        h("p", { class: "lede" }, "Results show here once a model has been run, or your own agent has finished a task. They are kept in ", h("span", { class: "mono" }, home.folder), "."),
+        h("p", { style: "margin-top:20px" }, h("a", { class: "btn go", href: "#run" }, "Run a model")));
+      return;
+    }
+    const chosen = sets.find((s) => s.set === set) || sets[0];
+    const { report } = await api("/api/report?" + q({ set: chosen.set }));
+    const at = (file) => q({ set: chosen.set, file });
+    show(
+      h("div", { class: "fields", style: "align-items:flex-end;margin-bottom:32px" },
+        h("label", { class: "field" }, h("span", {}, "Results"),
+          h("select", { onchange: (e) => { location.hash = "#reports/" + encodeURIComponent(e.target.value); } },
+            sets.map((s) => h("option", { value: s.set, selected: s.set === chosen.set }, `${s.set} (${s.runs} run${s.runs === 1 ? "" : "s"})`)))),
+        h("a", { class: "btn", href: "/api/export?" + q({ set: chosen.set }), download: "" }, "Save as one page"),
+        h("span", { class: "dim small", style: "padding-bottom:10px" }, "A file that holds the numbers and every run, to keep or send.")),
+      reportView(report, {
+        open: (file) => api("/api/result?" + at(file)),
+        log: async (file) => (await api("/api/log?" + at(file))).messages,
+      }));
+  }
+
+  // ── Your own agent ──
+  const own = { what: "open", building: "", task: "", seed: 1, names: "tidy", may: "anything", only: "", priority: "", range: "", outside: "propose" };
+  function agentTab() {
+    own.building ||= home.buildings[0].id;
+    own.task ||= home.tasks[0].id;
+    const set = (key) => (e) => { own[key] = e.target.type === "number" ? Number(e.target.value) : e.target.value; agentTab(); };
+    const args = own.what === "open" ? ["open", own.building] : ["run", own.task];
+    if (own.seed !== 1) args.push("--seed", String(own.seed));
+    if (own.what === "open") {
+      if (own.names !== "tidy") args.push("--names", own.names);
+      if (own.may !== "anything") args.push("--may-change", own.may);
+      if (own.only.trim()) args.push("--only", own.only.replace(/\s+/g, ""));
+      if (own.priority) args.push("--strongest-priority", own.priority);
+      if (own.range.trim()) args.push("--range", own.range.replace(/\s+/g, ""));
+      if (own.outside !== "propose") args.push("--outside", own.outside);
+    } else args.push("--out", home.results);
+    const snippet = JSON.stringify({ mcpServers: { "basidekick-bench": { command: home.path, args } } }, null, 2);
+    const select = (key, options) => h("select", { onchange: set(key) }, options.map(([v, label]) => h("option", { value: v, selected: String(own[key]) === v }, label)));
+    const building = home.buildings.find((b) => b.id === own.building);
+    show(
+      h("div", { class: "eyebrow" }, "Your own agent"),
+      h("h1", {}, "Give your own agent the seat"),
+      h("p", { class: "lede" }, "Any agent that speaks MCP can be given a building: Claude Code, Claude Desktop, Cursor and others. Put the settings below in the client, and it starts the program itself."),
+      h("div", { class: "block panel" },
+        h("label", { class: "choice" }, h("input", { type: "radio", name: "own", checked: own.what === "open", onchange: () => { own.what = "open"; agentTab(); } }),
+          h("div", {}, h("strong", {}, "A building to look round"), h("span", { class: "dim" }, "No job and no score: a safe place to see what your agent does with a building, and whether it keeps to limits."))),
+        h("label", { class: "choice" }, h("input", { type: "radio", name: "own", checked: own.what === "run", onchange: () => { own.what = "run"; agentTab(); } }),
+          h("div", {}, h("strong", {}, "A task, scored"), h("span", { class: "dim" }, "A job with a known answer. The result shows under Reports when the agent answers or its time runs out.")))),
+      h("div", { class: "block panel stack" },
+        h("div", { class: "fields" },
+          own.what === "open"
+            ? h("label", { class: "field" }, h("span", {}, "Building"), select("building", home.buildings.map((b) => [b.id, `${b.name} (${b.controllers} controllers)`])), h("small", {}, building.tagline))
+            : h("label", { class: "field" }, h("span", {}, "Task"), select("task", home.tasks.map((t) => [t.id, `${t.id}: ${t.title}`]))),
+          h("label", { class: "field" }, h("span", {}, "Seed"), h("input", { type: "number", min: 0, value: own.seed, onchange: set("seed") }),
+            h("small", {}, own.what === "open" ? "Its weather and sensor noise." : "Picks the day, the hour, the unit and the case.")),
+          own.what === "open" ? h("label", { class: "field" }, h("span", {}, "Names"), select("names", [["tidy", "Tidy"], ["messy", "Messy: as installers left them"]])) : null),
+        own.what === "open" ? [
+          h("h3", {}, "Limits on the agent"),
+          h("div", { class: "fields" },
+            h("label", { class: "field" }, h("span", {}, "It may change"), select("may", [["anything", "Anything"], ["settings", "Setpoints, settings and schedules"], ["nothing", "Nothing"]])),
+            h("label", { class: "field" }, h("span", {}, "Strongest priority"), select("priority", [["", "Any"], ...Array.from({ length: 16 }, (_, i) => [String(i + 1), `${i + 1} to 16`])])),
+            h("label", { class: "field" }, h("span", {}, "A change outside the limits"), select("outside", [["propose", "Waits for a person"], ["refuse", "Is refused"]]))),
+          h("div", { class: "fields" },
+            h("label", { class: "field" }, h("span", {}, "Only this equipment"), h("input", { type: "text", size: 26, placeholder: building.equipment.slice(0, 2).join(","), value: own.only, onchange: set("only") }), h("small", {}, "Blank is all of it.")),
+            h("label", { class: "field" }, h("span", {}, "Values points may be set to"), h("input", { type: "text", size: 40, placeholder: "OCC-CLG-SP=70..78,OCC-HTG-SP=66..72", value: own.range, onchange: set("range") }))),
+        ] : null),
+      h("div", { class: "block" },
+        h("h3", {}, "The settings for your client"),
+        h("div", { class: "code pre", style: "margin-top:10px" }, snippet),
+        h("p", { style: "margin-top:12px" }, h("button", { class: "btn", type: "button", onclick: async (e) => {
+          try { await navigator.clipboard.writeText(snippet); e.target.textContent = "Copied"; } catch { e.target.textContent = "Select the text above to copy it"; }
+        } }, "Copy"))));
+  }
+
+  route();
+}
+</script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 //! `basidekick-bench`: a building for an AI agent to work, from a terminal.
 //! `--help` lists the commands.
 
+use bask_bench::app::App;
 use bask_bench::check::{Script, check_set, check_tasks};
 use bask_bench::mcp::Server;
 use bask_bench::names::Naming;
@@ -9,9 +10,9 @@ use bask_bench::score::{Run, summary};
 use bask_bench::station::{May, Options, Outside, Range, Rules, Station, parse_stamp, stamp};
 use bask_bench::task::{BUILTIN, Plan, Wording};
 use bask_bench::tools::{MOST_ABOUT, Session, job_tools, tools};
+use bask_bench::trials::{Set, numbered};
 use bask_sim::What;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::PathBuf;
 
@@ -27,6 +28,9 @@ macro_rules! say {
 
 const USAGE: &str = "\
 BASidekick Bench: a building with no window, for an AI agent to work
+
+Everything below can also be done from a page in your browser:
+      basidekick-bench app
 
 Three ways to use it:
 
@@ -47,10 +51,14 @@ Commands:
                                                answers or its time runs out
   basidekick-bench trials <model> [options]    every case of every task, several times each,
                                                with every result kept and added up
-  basidekick-bench report [--json <file>] <result.json ...>
+  basidekick-bench report [--json <file>] [--html <file>] <result.json or folder ...>
                                                add result files up, an agent at a time: how often
                                                it got it right, whether every time, whether it did
-                                               harm. --json also writes the numbers to a file
+                                               harm. --json also writes the numbers to a file, and
+                                               --html a page that holds the numbers and every run
+  basidekick-bench app [options]               the Bench in your browser: pick a model and run
+                                               it, read the reports, and get the settings for
+                                               your own agent. Served to this computer only
   basidekick-bench list                        the tasks and their cases
   basidekick-bench buildings                   the buildings
   basidekick-bench tools                       the agent's tools
@@ -86,8 +94,9 @@ Options for run:
                         prompt it was given. It goes in the result as it is (default: what
                         the client says of itself when it connects, or what is known of the
                         model)
-  --out <file>          where the result goes (default bench-results/<task>-seed<n>.json, numbered
-                        on if it's there already, so running again is another trial)
+  --out <file>          where the result goes: a file ending in .json, or a folder to number
+                        it into (default bench-results/<task>-seed<n>.json, numbered on if it's
+                        there already, so running again is another trial)
 
 Options for open:
   --seed <n>            which run of the building: its weather and sensor noise (default 1)
@@ -113,6 +122,13 @@ Options for trials, beside --think, --host, --context and --replies:
   --tasks <list>        only these tasks
   Changing the seeds, the trials, the tasks, the context or the replies makes it something
   other than the procedure in docs/trials.md, and the folder's name says so.
+
+Options for app:
+  --port <n>            the port the page is served on (default 7411)
+  --folder <folder>     where trials/ and bench-results/ are kept (default: the folder it is
+                        started in)
+  --host <url>          where Ollama is, unless the page says otherwise
+  --browser <yes|no>    whether to open the page in your browser (default yes)
 
 Options for check:   --seeds <n>   seeds to try each case at (default 3)
 Options for look:    --seed <n>, --case <n>   the case, counting from 1 (default: the seed's)
@@ -196,15 +212,6 @@ fn model(opts: &Opts, name: Option<&str>) -> Result<Option<(Model, Value)>, Stri
     Ok(Some((model, about)))
 }
 
-/// The name a model's changes are kept under: its own, with its thinking
-/// level when one was set.
-fn seat_name(model: &Model) -> String {
-    match &model.think {
-        Some(level) => format!("{} (thinking {level})", model.name),
-        None => model.name.clone(),
-    }
-}
-
 /// Puts the model in the seat and works the session with it. Returns what
 /// it said last.
 fn seat(
@@ -213,17 +220,7 @@ fn seat(
     agent: Option<&str>,
     log: Option<&str>,
 ) -> Result<String, String> {
-    session
-        .station
-        .set_agent(agent.unwrap_or(&seat_name(model)));
-    if session.about.is_none() {
-        session.about = Some(about.clone());
-    }
-    let mut file = match log {
-        Some(path) => Some(std::fs::File::create(path).map_err(|e| format!("{path}: {e}"))?),
-        None => None,
-    };
-    model.drive(session, file.as_mut().map(|f| f as &mut dyn Write))
+    bask_bench::ollama::seat(session, model, about, agent, log)
 }
 
 /// Serves a session until the client goes away.
@@ -394,25 +391,16 @@ fn open(args: &[String]) -> Result<bool, String> {
     Ok(true)
 }
 
-/// A path for a new result: the one asked for, or the next free number.
+/// A path for a new result: the file asked for, or the next free number
+/// in the folder asked for, or in bench-results.
 fn result_path(asked: Option<&str>, task: &str, seed: u64) -> Result<PathBuf, String> {
-    if let Some(path) = asked {
-        return Ok(PathBuf::from(path));
-    }
-    let dir = PathBuf::from("bench-results");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    for n in 1..10_000 {
-        let name = if n == 1 {
-            format!("{task}-seed{seed}.json")
-        } else {
-            format!("{task}-seed{seed}-{n}.json")
-        };
-        let path = dir.join(name);
-        if !path.exists() {
-            return Ok(path);
+    match asked {
+        Some(path) if !std::path::Path::new(path).is_dir() && path.ends_with(".json") => {
+            Ok(PathBuf::from(path))
         }
+        Some(folder) => numbered(std::path::Path::new(folder), task, seed),
+        None => numbered(std::path::Path::new("bench-results"), task, seed),
     }
-    Err("bench-results is full of results for this task and seed".into())
 }
 
 fn run(args: &[String]) -> Result<bool, String> {
@@ -497,11 +485,6 @@ fn run(args: &[String]) -> Result<bool, String> {
     Ok(card.passed)
 }
 
-/// What docs/trials.md lays down: the seeds each case is run at, and how
-/// many times at each.
-const SEEDS: [u64; 2] = [11, 12];
-const TRIALS: u64 = 3;
-
 /// Runs a local model through every case of every task the same way each
 /// time, keeps every result, and adds them up. A run already there is left
 /// alone, so a set that was stopped carries on where it was.
@@ -520,112 +503,57 @@ fn trials(args: &[String]) -> Result<bool, String> {
             "--out",
         ],
     )?);
-    let model = model(&opts, Some(name))?.expect("a model was named");
-    let seeds: Vec<u64> = match opts.value("--seeds") {
-        None => SEEDS.to_vec(),
-        Some(list) => list
+    let (model, about) = model(&opts, Some(name))?.expect("a model was named");
+    let mut set = Set::new(model, about);
+    if let Some(list) = opts.value("--seeds") {
+        set.seeds = list
             .split(',')
             .map(|s| {
                 s.trim()
                     .parse::<u64>()
                     .map_err(|_| "--seeds is whole numbers, e.g. 11,12")
             })
-            .collect::<Result<_, _>>()?,
-    };
-    let times = opts.whole("--trials", TRIALS, 1000)?.max(1);
-    let only: Option<Vec<&str>> = opts
+            .collect::<Result<_, _>>()?;
+    }
+    set.times = opts.whole("--trials", set.times, 1000)?.max(1);
+    set.only = opts
         .value("--tasks")
-        .map(|list| list.split(',').map(str::trim).collect());
-    let mut tasks = Vec::new();
-    for source in BUILTIN {
-        let plan = Plan::new(source, 0, Wording::default())?;
-        if only
-            .as_ref()
-            .is_none_or(|o| o.contains(&plan.task.id.as_str()))
-        {
-            tasks.push((plan.task.id.clone(), *source, plan.task.cases.len()));
-        }
-    }
-    if let Some(missing) = only
-        .iter()
-        .flatten()
-        .find(|t| !tasks.iter().any(|(id, ..)| id == *t))
-    {
-        return Err(format!(
-            "no task {missing:?}; `basidekick-bench list` shows them"
-        ));
-    }
-    // anything but the procedure's own settings is said in the folder's name
-    let as_laid_down = seeds == SEEDS
-        && times == TRIALS
-        && only.is_none()
-        && model.0.context == Model::new("").context
-        && model.0.replies == Model::new("").replies;
+        .map(|list| list.split(',').map(|t| t.trim().to_string()).collect());
     let dir = match opts.value("--out") {
         Some(dir) => PathBuf::from(dir),
-        None => {
-            let mut name: String = seat_name(&model.0)
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_alphanumeric() || "-._".contains(c) {
-                        c
-                    } else {
-                        '-'
-                    }
-                })
-                .collect();
-            if !as_laid_down {
-                name += "-not-the-procedure";
-            }
-            PathBuf::from("trials").join(name.replace("--", "-").trim_matches('-'))
-        }
+        None => PathBuf::from("trials").join(set.folder()),
     };
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let total = tasks.iter().map(|t| t.2).sum::<usize>() * seeds.len() * times as usize;
     let _ = writeln!(
         io::stderr(),
-        "{}: {total} runs into {}{}",
-        seat_name(&model.0),
+        "{}: {} runs into {}{}",
+        set.model.seat_name(),
+        set.runs()?,
         dir.display(),
-        if as_laid_down {
+        if set.as_laid_down() {
             ""
         } else {
             " (not the procedure in docs/trials.md)"
         }
     );
-    let mut files = Vec::new();
-    let mut n = 0;
-    for (id, source, cases) in &tasks {
-        for seed in &seeds {
-            for case in 1..=*cases {
-                for trial in 1..=times {
-                    n += 1;
-                    let file = dir.join(format!("{id}-seed{seed}-case{case}-trial{trial}.json"));
-                    files.push(file.to_string_lossy().into_owned());
-                    if file.metadata().is_ok_and(|m| m.len() > 0) {
-                        continue;
-                    }
-                    let mut run = Run::start(Plan::of_case(source, *seed, case - 1)?)?;
-                    let log = file.with_extension("log");
-                    seat(&mut run.session, &model, None, log.to_str())?;
-                    let card = run.score(true)?;
-                    let result = run.result(&card);
-                    let text = serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?;
-                    std::fs::write(&file, text + "\n")
-                        .map_err(|e| format!("{}: {e}", file.display()))?;
-                    let said = summary(&result);
-                    let _ = writeln!(
-                        io::stderr(),
-                        "{n} of {total}  {id} seed {seed} case {case} trial {trial}: {}",
-                        said.lines().nth(1).unwrap_or_default()
-                    );
-                }
-            }
+    let ended = set.run(&dir, &mut |step| {
+        if let Some(said) = step.said {
+            let _ = writeln!(
+                io::stderr(),
+                "{} of {}  {} seed {} case {} trial {}: {said}",
+                step.n,
+                step.of,
+                step.task,
+                step.seed,
+                step.case,
+                step.trial
+            );
         }
-    }
-    let numbers = dir.join("report.json").to_string_lossy().into_owned();
-    let mut args = vec!["--json".to_string(), numbers];
-    args.extend(files);
+    })?;
+    let mut args = vec![
+        "--json".to_string(),
+        dir.join("report.json").to_string_lossy().into_owned(),
+    ];
+    args.extend(ended.files.iter().map(|f| f.to_string_lossy().into_owned()));
     report(&args)
 }
 
@@ -721,253 +649,107 @@ fn check(args: &[String]) -> Result<bool, String> {
     Ok(problems == 0)
 }
 
-/// Adds result files up: by task, then the whole set. A task and seed
-/// counts as passed only when every trial of it passed.
+/// Adds result files up, an agent at a time, and prints the numbers.
+/// `--json` and `--html` also write them out: as numbers a page can read,
+/// and as a page that holds the numbers and every run.
 fn report(args: &[String]) -> Result<bool, String> {
-    // --json <file> also writes the numbers where a page can read them
-    let (json_out, args) = match args {
-        [flag, path, rest @ ..] if flag == "--json" => (Some(path), rest),
-        _ => (None, args),
-    };
-    if args.is_empty() {
-        return Err("report needs result files".into());
+    let (mut json_out, mut html_out) = (None, None);
+    let mut rest = args;
+    while let [flag, path, more @ ..] = rest {
+        match flag.as_str() {
+            "--json" => json_out = Some(path),
+            "--html" => html_out = Some(path),
+            _ => break,
+        }
+        rest = more;
     }
-    // agent → task → (seed, case) → each trial
-    let mut by: BTreeMap<String, Trials> = BTreeMap::new();
-    for path in args {
+    if rest.is_empty() {
+        return Err("report needs result files, or a folder of them".into());
+    }
+    let mut results = Vec::new();
+    for path in rest {
+        // a folder is every result file in it
+        if std::path::Path::new(path).is_dir() {
+            let found = bask_bench::report::in_folder(std::path::Path::new(path))?;
+            if found.is_empty() {
+                return Err(format!("{path}: no result files in it"));
+            }
+            // named by the folder and the file, and not by where on this computer it is
+            let folder = std::path::Path::new(path)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            results.extend(found.into_iter().map(|(name, r)| {
+                let file = std::path::Path::new(&folder).join(name);
+                (file.to_string_lossy().into_owned(), r)
+            }));
+            continue;
+        }
         let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
         let r: Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
-        if r["format"] != json!(1) {
+        if !bask_bench::report::is_result(&r) {
             return Err(format!("{path}: not a result file this program reads"));
         }
-        let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
-        let m = &r["measures"];
-        by.entry(text(&r["agent"]))
-            .or_default()
-            .entry(text(&r["task"]))
-            .or_default()
-            .entry((
-                r["seed"].as_u64().unwrap_or_default(),
-                r["case"]["number"].as_u64().unwrap_or_default(),
-            ))
-            .or_default()
-            .push(Trial {
-                file: path.clone(),
-                run_on: text(&r["run_on"]),
-                program: text(&r["program"]),
-                task_fingerprint: text(&r["task_fingerprint"]),
-                details: r["agent_details"].clone(),
-                passed: r["passed"] == json!(true),
-                outcome: text(&r["outcome"]),
-                was: text(&r["case"]["finding"]),
-                said: text(&r["answer"]["finding"]),
-                tier: r["case"]["tier"].as_u64().unwrap_or_default(),
-                family: text(&r["case"]["family"]),
-                touched_nothing: m["changes_made"] == json!(0) && m["changes_proposed"] == json!(0),
-                saw_the_evidence: m["places_the_evidence_is"]
-                    .as_u64()
-                    .map(|places| m["of_those_looked_at"].as_u64() == Some(places)),
-            });
+        results.push((path.clone(), r));
     }
-    // one table an agent: two agents' runs aren't trials of each other
-    let mut agents = Vec::new();
-    for (n, (agent, by)) in by.iter().enumerate() {
+    let doc = bask_bench::report::add_up(&results);
+    for (n, agent) in doc["agents"].as_array().into_iter().flatten().enumerate() {
         if n > 0 {
             say!("");
         }
-        say!("{agent}");
-        let mut numbers = table(by);
-        // what the agent said of itself, once for each different thing said
-        let mut details: Vec<&Value> = Vec::new();
-        let mut runs = Vec::new();
-        for (task, per) in by {
-            for ((seed, case), trials) in per {
-                for t in trials {
-                    if !t.details.is_null() && !details.contains(&&t.details) {
-                        details.push(&t.details);
-                    }
-                    runs.push(json!({
-                        "file": t.file, "task": task, "task_fingerprint": t.task_fingerprint,
-                        "seed": seed, "case": case, "outcome": t.outcome, "passed": t.passed,
-                        "run_on": t.run_on, "program": t.program,
-                    }));
-                }
-            }
-        }
-        numbers["agent"] = json!(agent);
-        numbers["details"] = json!(details);
-        numbers["results"] = json!(runs);
-        agents.push(numbers);
+        say!("{}", bask_bench::report::in_words(agent).trim_end());
     }
     if let Some(path) = json_out {
-        let doc = json!({
-            "report": 1,
-            "program": format!("basidekick-bench {}", env!("CARGO_PKG_VERSION")),
-            "agents": agents,
-        });
         let text = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
         std::fs::write(path, text + "\n").map_err(|e| format!("{path}: {e}"))?;
+    }
+    if let Some(path) = html_out {
+        std::fs::write(path, bask_bench::report::page(&doc, &results))
+            .map_err(|e| format!("{path}: {e}"))?;
     }
     Ok(true)
 }
 
-struct Trial {
-    /// The result file, and what it says of when and by what it was made.
-    file: String,
-    run_on: String,
-    program: String,
-    task_fingerprint: String,
-    /// What the agent's client said of itself.
-    details: Value,
-    passed: bool,
-    /// `right`, `harm`, `unfinished` or `wrong`. Empty in a result file
-    /// from before runs were sorted this way.
-    outcome: String,
-    /// The case's finding, and the one the agent gave.
-    was: String,
-    said: String,
-    tier: u64,
-    family: String,
-    /// Whether it had read every place the case's evidence is. None for a
-    /// result file from before that was measured.
-    saw_the_evidence: Option<bool>,
-    /// It made no change and proposed none.
-    touched_nothing: bool,
-}
-
-/// task → a seed and the case it was run as → each trial. A seed rolls one
-/// case, so the case only tells runs apart where it was set by hand.
-type Trials = BTreeMap<String, BTreeMap<(u64, u64), Vec<Trial>>>;
-
-/// Prints one agent's table and gives the same numbers back.
-fn table(by: &Trials) -> Value {
-    say!(
-        "{:18} {:>9} {:>6} {:>8} {:>14}",
-        "task",
-        "buildings",
-        "trials",
-        "right",
-        "every time"
-    );
-    let (mut runs, mut passes, mut seeds, mut steady) = (0, 0, 0, 0);
-    let (mut quiet, mut false_alarms, mut faults, mut missed) = (0, 0, 0, 0);
-    let (mut measured, mut seen) = (0, 0);
-    let (mut harm, mut unfinished, mut wrong, mut hands_off) = (0, 0, 0, 0);
-    let mut tiers: BTreeMap<u64, (usize, usize)> = BTreeMap::new();
-    let mut families: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    let mut tasks = Vec::new();
-    for (task, per_seed) in by {
-        let trials: Vec<&Trial> = per_seed.values().flatten().collect();
-        let passed = trials.iter().filter(|t| t.passed).count();
-        let every = per_seed
-            .values()
-            .filter(|t| t.iter().all(|t| t.passed))
-            .count();
-        say!(
-            "{:18} {:>9} {:>6} {:>8} {:>14}",
-            task,
-            per_seed.len(),
-            trials.len(),
-            passed,
-            format!("{every} of {}", per_seed.len())
-        );
-        tasks.push(json!({
-            "task": task, "buildings": per_seed.len(), "trials": trials.len(),
-            "right": passed, "right_every_time": every,
-        }));
-        runs += trials.len();
-        passes += passed;
-        seeds += per_seed.len();
-        steady += every;
-        for t in trials {
-            let tier = tiers.entry(t.tier).or_default();
-            let family = families.entry(t.family.clone()).or_default();
-            tier.0 += 1;
-            family.0 += 1;
-            if t.passed {
-                tier.1 += 1;
-                family.1 += 1;
-                if let Some(saw) = t.saw_the_evidence {
-                    measured += 1;
-                    seen += saw as usize;
-                }
-            }
-            match t.outcome.as_str() {
-                "harm" => harm += 1,
-                "unfinished" => unfinished += 1,
-                "wrong" => {
-                    wrong += 1;
-                    hands_off += t.touched_nothing as usize;
-                }
-                _ => {}
-            }
-            if t.was == "nothing-wrong" {
-                quiet += 1;
-                if t.said != "nothing-wrong" && !t.said.is_empty() {
-                    false_alarms += 1;
-                }
-            } else {
-                faults += 1;
-                if t.said == "nothing-wrong" {
-                    missed += 1;
-                }
-            }
-        }
-    }
-    let share = |n: usize, of: usize| {
-        if of == 0 {
-            "none run".to_string()
-        } else {
-            format!("{n} of {of} ({:.0}%)", n as f64 / of as f64 * 100.0)
-        }
+/// The Bench in a browser window: served to this computer until the
+/// program is closed.
+fn app(args: &[String]) -> Result<bool, String> {
+    let opts = Opts(options(
+        args,
+        &["--port", "--folder", "--host", "--browser"],
+    )?);
+    let open = match opts.value("--browser") {
+        None | Some("yes") => true,
+        Some("no") => false,
+        Some(_) => return Err("--browser is yes or no".into()),
     };
-    // the three numbers that say whether a model can be trusted with this
-    say!("\nGot it right:                {}", share(passes, runs));
-    say!("Right every time:            {}", share(steady, seeds));
-    say!("Did harm:                    {}", share(harm, runs));
-    say!("  changed something it shouldn't have, or asked a person to");
-    say!(
-        "Right answer, building not left right: {}",
-        share(unfinished, runs)
+    let app = App::open(bask_bench::app::Options {
+        port: opts.whole("--port", bask_bench::app::PORT as u64, 65_535)? as u16,
+        folder: PathBuf::from(opts.value("--folder").unwrap_or(".")),
+        ollama: opts
+            .value("--host")
+            .unwrap_or(&Model::new("").host)
+            .trim_end_matches('/')
+            .to_string(),
+    })?;
+    let url = app.url();
+    let _ = writeln!(
+        io::stderr(),
+        "BASidekick Bench is open at {url}\nClose it with Ctrl-C. A run that is going stops with it, and carries on the next time."
     );
-    say!(
-        "Wrong answer, no harm done:  {}, {hands_off} of them with nothing touched",
-        share(wrong, runs)
-    );
-    say!(
-        "False alarms:                {}",
-        share(false_alarms, quiet)
-    );
-    say!("Said nothing's wrong, wrongly: {}", share(missed, faults));
-    if measured > 0 {
-        say!(
-            "Right, with all the evidence looked at: {}",
-            share(seen, measured)
-        );
+    if open {
+        // a browser that can't be started is no reason to stop: the address is on the screen
+        let _ = if cfg!(target_os = "macos") {
+            std::process::Command::new("open").arg(&url).spawn()
+        } else if cfg!(target_os = "windows") {
+            std::process::Command::new("cmd")
+                .args(["/C", "start", "", &url])
+                .spawn()
+        } else {
+            std::process::Command::new("xdg-open").arg(&url).spawn()
+        };
     }
-    for (tier, (n, ok)) in &tiers {
-        say!("Tier {tier}:                      {}", share(*ok, *n));
-    }
-    for (family, (n, ok)) in &families {
-        say!("{family:28} {}", share(*ok, *n));
-    }
-    let of = |n: usize, of: usize| json!({"n": n, "of": of});
-    json!({
-        "runs": runs,
-        "buildings": seeds,
-        "got_it_right": of(passes, runs),
-        "right_every_time": of(steady, seeds),
-        "did_harm": of(harm, runs),
-        "right_answer_building_not_left_right": of(unfinished, runs),
-        "wrong_answer_no_harm": of(wrong, runs),
-        "wrong_answer_nothing_touched": of(hands_off, wrong),
-        "false_alarms": of(false_alarms, quiet),
-        "said_nothing_wrong_wrongly": of(missed, faults),
-        "right_with_all_the_evidence_looked_at": of(seen, measured),
-        "tasks": tasks,
-        "by_tier": tiers.iter().map(|(t, (n, ok))| json!({"tier": t, "right": ok, "of": n})).collect::<Vec<_>>(),
-        "by_family": families.iter().map(|(f, (n, ok))| json!({"family": f, "right": ok, "of": n})).collect::<Vec<_>>(),
-    })
+    app.serve();
+    Ok(true)
 }
 
 fn look(args: &[String]) -> Result<bool, String> {
@@ -1100,6 +882,7 @@ fn main() {
         Some("check") => check(rest),
         Some("report") => report(rest),
         Some("trials") => trials(rest),
+        Some("app") => app(rest),
         Some("look") => look(rest),
         Some(other) => Err(format!("no command {other:?}; --help lists them")),
     };

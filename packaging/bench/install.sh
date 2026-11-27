@@ -10,6 +10,6 @@ install -m 755 basidekick-bench "$BIN/"
 command -v xattr >/dev/null && xattr -d com.apple.quarantine "$BIN/basidekick-bench" 2>/dev/null || true
 echo "Installed $BIN/basidekick-bench."
 case ":$PATH:" in
-  *":$BIN:"*) echo "Try: basidekick-bench --help" ;;
-  *) echo "$BIN isn't on your PATH. Add it, or run it as $BIN/basidekick-bench --help" ;;
+  *":$BIN:"*) echo "Open it in your browser with: basidekick-bench app" ;;
+  *) echo "$BIN isn't on your PATH. Add it, or open it in your browser with: $BIN/basidekick-bench app" ;;
 esac
