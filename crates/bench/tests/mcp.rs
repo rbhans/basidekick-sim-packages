@@ -630,7 +630,9 @@ fn a_run_writes_its_result_and_exits_by_whether_it_passed() {
     let data = page
         .split("const EMBEDDED = ")
         .nth(1)
-        .and_then(|rest| rest.split(";\n").next())
+        // to the end of its line, however this computer ends a line
+        .and_then(|rest| rest.lines().next())
+        .map(|line| line.trim_end_matches(';'))
         .expect("the page holds its data");
     let data: Value = serde_json::from_str(data).expect("as JSON a script can read");
     assert_eq!(data["report"]["agents"].as_array().unwrap().len(), 2);
