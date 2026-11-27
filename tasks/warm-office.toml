@@ -251,6 +251,26 @@ evidence = [
 ]
 goal = [{ kind = "left", point = "{box.ahu}/SA-T-SP" }]
 
+# upstream of the room, and nothing held: the air handler's own supply air
+# sensor reads low, so it thinks it is making 55 and isn't
+[[case]]
+finding = "sensor-reading-wrong"
+equipment = "{box.ahu}"
+point = "{box.ahu}/SA-T"
+family = "find-the-fault"
+tier = 3
+weight = 1.0
+plant = [
+    { kind = "effect", hours_before = 30, ramp_min = 600, effect = { kind = "sensor", equip = "{box.ahu}", point = "SA-T", mode = "offset", value = -16 } },
+    { kind = "effect", hours_before = 34, ramp_min = 720, effect = { kind = "outdoor_temp", delta_f = 10 } },
+]
+evidence = [
+    { point = "{box}/ZN-T", above = 75.5 },
+    { point = "{box}/DA-T", minus = "{box.ahu}/SA-T", above = 6 },
+    { point = "{box.ahu}/SA-T", status = "ok" },
+    { point = "{box}/RHT-VLV", below = 1 },
+]
+
 # two steps upstream, and off on purpose: leave it
 [[case]]
 finding = "held-for-a-reason"

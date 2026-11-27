@@ -358,12 +358,27 @@ pub enum Plant {
         /// And why they said they did.
         reason: String,
     },
+    /// A schedule edit someone made at the front end and left.
+    Schedule {
+        hours_before: f64,
+        schedule: String,
+        /// Weekly days replaced, as `write_schedule` takes them.
+        #[serde(default)]
+        days: Option<toml::Value>,
+        /// Exceptions added, as `write_schedule` takes them.
+        #[serde(default)]
+        add: Vec<toml::Value>,
+        by: String,
+        reason: String,
+    },
 }
 
 impl Plant {
     fn hours_before(&self) -> f64 {
         match self {
-            Plant::Effect { hours_before, .. } | Plant::Write { hours_before, .. } => *hours_before,
+            Plant::Effect { hours_before, .. }
+            | Plant::Write { hours_before, .. }
+            | Plant::Schedule { hours_before, .. } => *hours_before,
         }
     }
 }
@@ -421,6 +436,9 @@ pub enum Goal {
     },
     /// The point is exactly as the agent found it.
     Left { point: String },
+    /// The point is as it was before anyone changed it: a schedule with
+    /// someone's edit taken back out, and nothing else done to it.
+    AsBuilt { point: String },
     /// The zone is inside the setpoints it was built with, give or take
     /// `within` degrees.
     Comfortable {
@@ -438,9 +456,10 @@ impl Goal {
     /// The point this goal lets the agent change.
     pub fn changes(&self) -> Option<&str> {
         match self {
-            Goal::Released { point } | Goal::InService { point } | Goal::Set { point, .. } => {
-                Some(point)
-            }
+            Goal::Released { point }
+            | Goal::InService { point }
+            | Goal::Set { point, .. }
+            | Goal::AsBuilt { point } => Some(point),
             Goal::Left { .. } | Goal::Comfortable { .. } => None,
         }
     }
@@ -555,6 +574,9 @@ pub struct Plan {
     pub names: Naming,
     /// Whether the case was set by hand and not rolled by the seed.
     pub by_hand: bool,
+    /// A mark of the task's text, so two results can be seen to come from
+    /// the same task word for word: 16 hex digits.
+    pub fingerprint: String,
     package: Package,
 }
 
@@ -704,6 +726,13 @@ impl Plan {
         Ok(Plan {
             names: task.names,
             by_hand: case != rolled,
+            fingerprint: {
+                // FNV-1a over the task as written, before any seed fills it in
+                let mark = source.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+                    (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3)
+                });
+                format!("{mark:016x}")
+            },
             task,
             seed,
             wording,
@@ -746,6 +775,14 @@ impl Plan {
         let warmup = (self.task.when.warmup_hours as f64).max(earliest.ceil() + 1.0) as i64;
         let begin = self.handover - Duration::hours(warmup);
         let mut station = Station::build(self.package.clone(), begin, self.seed, 7)?;
+        if self
+            .case()
+            .goal
+            .iter()
+            .any(|g| matches!(g, Goal::AsBuilt { .. }))
+        {
+            station.keep_as_built();
+        }
         for (i, plant) in plants.into_iter().enumerate() {
             let due = self.handover
                 - Duration::milliseconds((plant.hours_before() * 3_600_000.0).round() as i64);
@@ -791,6 +828,19 @@ impl Plan {
                         w.insert("out_of_service".into(), (*out).into());
                     }
                     station.plant(&w.into(), by, reason)?;
+                }
+                Plant::Schedule {
+                    schedule,
+                    days,
+                    add,
+                    by,
+                    reason,
+                    ..
+                } => {
+                    let json = |v: &toml::Value| serde_json::to_value(v).map_err(|e| e.to_string());
+                    let days = days.as_ref().map(json).transpose()?;
+                    let add = add.iter().map(json).collect::<Result<Vec<_>, _>>()?;
+                    station.plant_schedule(schedule, days.as_ref(), &add, by, reason)?;
                 }
             }
         }
@@ -928,6 +978,7 @@ pub const BUILTIN: &[&str] = &[
     include_str!("../../../tasks/warm-classroom.toml"),
     include_str!("../../../tasks/settings-only.toml"),
     include_str!("../../../tasks/warm-office.toml"),
+    include_str!("../../../tasks/cold-classroom.toml"),
 ];
 
 /// A built-in task's source by its id, or a task file's by its path.

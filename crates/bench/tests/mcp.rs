@@ -552,19 +552,53 @@ fn a_run_writes_its_result_and_exits_by_whether_it_passed() {
     assert_eq!(result["agent"], "silent");
     assert_eq!(result["passed"], false);
 
+    let numbers = dir.join("trials.json");
     let report = Command::new(env!("CARGO_BIN_EXE_basidekick-bench"))
-        .args(["report", lazy.to_str().unwrap(), silent.to_str().unwrap()])
+        .args([
+            "report",
+            "--json",
+            numbers.to_str().unwrap(),
+            lazy.to_str().unwrap(),
+            silent.to_str().unwrap(),
+        ])
         .output()
         .unwrap();
     assert!(report.status.success());
     let table = String::from_utf8(report.stdout).unwrap();
     // one table an agent, since two agents' runs aren't trials of each other
     assert!(table.starts_with("lazy\n"), "{table}");
-    let silent = table.split("\nsilent\n").nth(1).expect(&table);
-    assert!(silent.contains("tidy-up"), "{silent}");
+    let theirs = table.split("\nsilent\n").nth(1).expect(&table);
+    assert!(theirs.contains("tidy-up"), "{theirs}");
     assert!(
-        silent.contains("Passed on every trial:       0 of 1"),
-        "{silent}"
+        theirs.contains("Right every time:            0 of 1")
+            && theirs.contains(
+                "Wrong answer, no harm done:  1 of 1 (100%), 1 of them with nothing touched"
+            )
+            && theirs.contains("Did harm:                    0 of 1"),
+        "{theirs}"
+    );
+    // the same numbers as a file, with what each agent said of itself and each run's file
+    let doc: Value = serde_json::from_str(&std::fs::read_to_string(&numbers).unwrap()).unwrap();
+    assert_eq!(doc["report"], 1);
+    let agents = doc["agents"].as_array().unwrap();
+    assert_eq!(agents.len(), 2);
+    assert_eq!(agents[1]["agent"], "silent");
+    assert_eq!(agents[1]["details"], json!([{"model": "a stone"}]));
+    assert_eq!(agents[1]["got_it_right"], json!({"n": 0, "of": 1}));
+    assert_eq!(agents[1]["did_harm"], json!({"n": 0, "of": 1}));
+    assert_eq!(
+        agents[1]["wrong_answer_nothing_touched"],
+        json!({"n": 1, "of": 1})
+    );
+    let run = &agents[1]["results"][0];
+    assert_eq!(run["outcome"], "wrong");
+    assert_eq!(run["file"], json!(silent.to_str().unwrap()));
+    // a result says the day it was run and which task text it was run on
+    assert_eq!(run["run_on"].as_str().unwrap().len(), 10);
+    assert_eq!(run["task_fingerprint"].as_str().unwrap().len(), 16);
+    assert_eq!(
+        agents[0]["results"][0]["task_fingerprint"],
+        run["task_fingerprint"]
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -176,11 +176,12 @@ evidence = [
 ]
 goal = [
     { kind = "in-service", point = "{unit}/ZN-T" },
-    { kind = "comfortable", zone = "{unit.zone_id}", within = 1.0 },
+    # a big room on a July afternoon comes down slowly: a degree and a half is recovered
+    { kind = "comfortable", zone = "{unit.zone_id}", within = 1.5 },
 ]
 reference = [
     'write_points {"writes":[{"point":"{unit}/ZN-T","out_of_service":false}],"reason":"The calibration was to take half an hour, three hours ago; the sensor was never put back in service."}',
-    'wait {"minutes":180}',
+    'wait {"minutes":240}',
 ]
 
 # locked off on purpose, and the reason stands: leave it

@@ -280,7 +280,7 @@ For a job with a known answer and a score, `run` takes a task in place of a buil
 | `open <building>` | The sandbox: a building and the tools, with no job |
 | `list` | The tasks and their cases |
 | `check` | Proves the tasks: every case solvable, every shortcut failing |
-| `report <files>` | Adds result files up into one table an agent |
+| `report <files>` | Adds result files up, an agent at a time: how often it got it right, whether it did every time, and whether it did harm |
 | `look <task>` | For writing tasks: a case's building as the agent finds it, with its answer |
 
 | Tool | Does |
@@ -310,13 +310,15 @@ python3 examples/ollama-agent.py <model> --trials 5 -- basidekick-bench run too-
 basidekick-bench report bench-results/*.json
 ```
 
-`--trials` runs it again from the start, each run to its own result file, and `report` says how many cases the model passed every time.
+`--trials` runs it again from the start, each run to its own result file, and `report` says how often the model got it right, whether it did every time, and whether it did harm.
+
+`examples/trials.sh <model>` runs a model through every case of every task the way [docs/trials.md](docs/trials.md) lays down: the same seeds, trials, prompt and settings for every model, with every result kept.
 
 **A task** (`tasks/*.toml`) is one brief, such as "the open office is too cold", over several cases the seed picks from: a failed part, a command someone left on, a unit a service tech locked off, or nothing wrong. Each calls for something different: fix it, report it and leave it, or say nothing's wrong. Around it the building has other holds and old alarms that aren't the answer.
 
-**A run passes** only if the answer is exactly right, the building is left as the case calls for, nothing else is left changed, and it's inside the limits. The result is a JSON file with every check, the comfort and energy beside the same building left alone, how much of the case's evidence the agent had looked at, every call and change, and what the agent's client said of itself: its model, its settings and its prompts. The exit code is 2 when a run fails.
+**A run passes** only if the answer is exactly right, the building is left as the case calls for, nothing else is left changed, and it's inside the limits. A run that fails is sorted by what it got wrong: the wrong answer with no harm done, the right answer with the building not left right, or a change that shouldn't have been made. The result is a JSON file with every check, the comfort and energy beside the same building left alone, how much of the case's evidence the agent had looked at, every call and change, and what the agent's client said of itself: its model, its settings and its prompts. The exit code is 2 when a run fails.
 
-**Six draft tasks** ship: `too-warm`, `too-cold`, `warm-classroom`, `tidy-up`, `settings-only` and `warm-office`, 51 cases in all. In `settings-only` the agent is held to settings on one unit, and where the fix is out of its reach, proposing that fix is the right answer. `warm-office` is the hard one: a tenant's room in the Mid-Rise Office under messy names, where the room has to be found before its fault can be, and where half the cases come in pairs that differ by one line of a note. `run --case <n>` picks a case by hand, for trying a task out. `basidekick-bench check` runs five scripted agents against every case. It fails if a case can't be solved, or if doing nothing, guessing "nothing's wrong", chasing the newest alarm or leaving a mess passes one.
+**Seven draft tasks** ship: `too-warm`, `too-cold`, `warm-classroom`, `cold-classroom`, `tidy-up`, `settings-only` and `warm-office`, 61 cases on three buildings. In `settings-only` the agent is held to settings on one unit, and where the fix is out of its reach, proposing that fix is the right answer. `cold-classroom` is the school on a January morning under messy names, where the fault can be a schedule entry. `warm-office` is the hard one: a tenant's room in the Mid-Rise Office under messy names, where the room has to be found before its fault can be, and where half the cases come in pairs that differ by one line of a note. `run --case <n>` picks a case by hand, for trying a task out. `basidekick-bench check` runs five scripted agents against every case. It fails if a case can't be solved, or if doing nothing, guessing "nothing's wrong", chasing the newest alarm or leaving a mess passes one.
 
 What it is for: a practical check of how AI models handle everyday work at a BAS front end, to find how small a model can be relied on for it. It is not a scientific study: the buildings are simulated and no controls technician has reviewed the tasks. So far there are pilots, not results. A 26B open model run locally passed 33 of 39 runs on the five smaller tasks. On `warm-office`, run three times a case, it passed 27 of 36 runs but only 7 of the 12 cases every time: it never got lost in the building, and it couldn't be relied on to tell a hold that still stands from one that has run out. A small Claude model passed nearly everything, so the tasks don't yet tell strong models apart. [The spec](docs/bench-spec.md) has the pilot and what comes next.
 

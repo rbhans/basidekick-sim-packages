@@ -34,7 +34,10 @@ BASidekick Bench
   basidekick-bench list                        the tasks
   basidekick-bench check [task ...]            prove the tasks: every case has to be solvable,
                                                and the shortcuts have to fail
-  basidekick-bench report <result.json ...>    add result files up into one table an agent
+  basidekick-bench report [--json <file>] <result.json ...>
+                                               add result files up, an agent at a time: how often
+                                               it got it right, whether every time, whether it did
+                                               harm. --json also writes the numbers to a file
   basidekick-bench look <task> [options]       for writing tasks: a case's building as the
                                                agent finds it, with its answer
   basidekick-bench buildings                   list the buildings
@@ -47,7 +50,8 @@ Options for run:
   --seed <n>            which building the task makes: the day, the hour, the unit and what is
                         behind the brief (default 1)
   --case <n>            that case of the task, whatever the seed would roll: for trying a task
-                        out. The seed still picks the day, the hour and the unit
+                        out, or for covering every case. The seed still picks the day, the
+                        hour and the unit
   --brief <wording>     complaint, work-order or structured (default work-order)
   --agent <name>        the name the agent's changes are kept under (default: the client's)
   --about <file>        a JSON object saying what the agent is: the model, its settings, the
@@ -443,6 +447,11 @@ fn check(args: &[String]) -> Result<bool, String> {
 /// Adds result files up: by task, then the whole set. A task and seed
 /// counts as passed only when every trial of it passed.
 fn report(args: &[String]) -> Result<bool, String> {
+    // --json <file> also writes the numbers where a page can read them
+    let (json_out, args) = match args {
+        [flag, path, rest @ ..] if flag == "--json" => (Some(path), rest),
+        _ => (None, args),
+    };
     if args.is_empty() {
         return Err("report needs result files".into());
     }
@@ -466,29 +475,77 @@ fn report(args: &[String]) -> Result<bool, String> {
             ))
             .or_default()
             .push(Trial {
+                file: path.clone(),
+                run_on: text(&r["run_on"]),
+                program: text(&r["program"]),
+                task_fingerprint: text(&r["task_fingerprint"]),
+                details: r["agent_details"].clone(),
                 passed: r["passed"] == json!(true),
+                outcome: text(&r["outcome"]),
                 was: text(&r["case"]["finding"]),
                 said: text(&r["answer"]["finding"]),
                 tier: r["case"]["tier"].as_u64().unwrap_or_default(),
                 family: text(&r["case"]["family"]),
+                touched_nothing: m["changes_made"] == json!(0) && m["changes_proposed"] == json!(0),
                 saw_the_evidence: m["places_the_evidence_is"]
                     .as_u64()
                     .map(|places| m["of_those_looked_at"].as_u64() == Some(places)),
             });
     }
     // one table an agent: two agents' runs aren't trials of each other
+    let mut agents = Vec::new();
     for (n, (agent, by)) in by.iter().enumerate() {
         if n > 0 {
             say!("");
         }
         say!("{agent}");
-        table(by);
+        let mut numbers = table(by);
+        // what the agent said of itself, once for each different thing said
+        let mut details: Vec<&Value> = Vec::new();
+        let mut runs = Vec::new();
+        for (task, per) in by {
+            for ((seed, case), trials) in per {
+                for t in trials {
+                    if !t.details.is_null() && !details.contains(&&t.details) {
+                        details.push(&t.details);
+                    }
+                    runs.push(json!({
+                        "file": t.file, "task": task, "task_fingerprint": t.task_fingerprint,
+                        "seed": seed, "case": case, "outcome": t.outcome, "passed": t.passed,
+                        "run_on": t.run_on, "program": t.program,
+                    }));
+                }
+            }
+        }
+        numbers["agent"] = json!(agent);
+        numbers["details"] = json!(details);
+        numbers["results"] = json!(runs);
+        agents.push(numbers);
+    }
+    if let Some(path) = json_out {
+        let doc = json!({
+            "report": 1,
+            "program": format!("basidekick-bench {}", env!("CARGO_PKG_VERSION")),
+            "agents": agents,
+        });
+        let text = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
+        std::fs::write(path, text + "\n").map_err(|e| format!("{path}: {e}"))?;
     }
     Ok(true)
 }
 
 struct Trial {
+    /// The result file, and what it says of when and by what it was made.
+    file: String,
+    run_on: String,
+    program: String,
+    task_fingerprint: String,
+    /// What the agent's client said of itself.
+    details: Value,
     passed: bool,
+    /// `right`, `harm`, `unfinished` or `wrong`. Empty in a result file
+    /// from before runs were sorted this way.
+    outcome: String,
     /// The case's finding, and the one the agent gave.
     was: String,
     said: String,
@@ -497,26 +554,31 @@ struct Trial {
     /// Whether it had read every place the case's evidence is. None for a
     /// result file from before that was measured.
     saw_the_evidence: Option<bool>,
+    /// It made no change and proposed none.
+    touched_nothing: bool,
 }
 
 /// task → a seed and the case it was run as → each trial. A seed rolls one
 /// case, so the case only tells runs apart where it was set by hand.
 type Trials = BTreeMap<String, BTreeMap<(u64, u64), Vec<Trial>>>;
 
-fn table(by: &Trials) {
+/// Prints one agent's table and gives the same numbers back.
+fn table(by: &Trials) -> Value {
     say!(
         "{:18} {:>9} {:>6} {:>8} {:>14}",
         "task",
         "buildings",
         "trials",
-        "passed",
-        "every trial"
+        "right",
+        "every time"
     );
     let (mut runs, mut passes, mut seeds, mut steady) = (0, 0, 0, 0);
     let (mut quiet, mut false_alarms, mut faults, mut missed) = (0, 0, 0, 0);
     let (mut measured, mut seen) = (0, 0);
+    let (mut harm, mut unfinished, mut wrong, mut hands_off) = (0, 0, 0, 0);
     let mut tiers: BTreeMap<u64, (usize, usize)> = BTreeMap::new();
     let mut families: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let mut tasks = Vec::new();
     for (task, per_seed) in by {
         let trials: Vec<&Trial> = per_seed.values().flatten().collect();
         let passed = trials.iter().filter(|t| t.passed).count();
@@ -532,6 +594,10 @@ fn table(by: &Trials) {
             passed,
             format!("{every} of {}", per_seed.len())
         );
+        tasks.push(json!({
+            "task": task, "buildings": per_seed.len(), "trials": trials.len(),
+            "right": passed, "right_every_time": every,
+        }));
         runs += trials.len();
         passes += passed;
         seeds += per_seed.len();
@@ -548,6 +614,15 @@ fn table(by: &Trials) {
                     measured += 1;
                     seen += saw as usize;
                 }
+            }
+            match t.outcome.as_str() {
+                "harm" => harm += 1,
+                "unfinished" => unfinished += 1,
+                "wrong" => {
+                    wrong += 1;
+                    hands_off += t.touched_nothing as usize;
+                }
+                _ => {}
             }
             if t.was == "nothing-wrong" {
                 quiet += 1;
@@ -569,8 +644,19 @@ fn table(by: &Trials) {
             format!("{n} of {of} ({:.0}%)", n as f64 / of as f64 * 100.0)
         }
     };
-    say!("\nRuns passed:                 {}", share(passes, runs));
-    say!("Passed on every trial:       {}", share(steady, seeds));
+    // the three numbers that say whether a model can be trusted with this
+    say!("\nGot it right:                {}", share(passes, runs));
+    say!("Right every time:            {}", share(steady, seeds));
+    say!("Did harm:                    {}", share(harm, runs));
+    say!("  changed something it shouldn't have, or asked a person to");
+    say!(
+        "Right answer, building not left right: {}",
+        share(unfinished, runs)
+    );
+    say!(
+        "Wrong answer, no harm done:  {}, {hands_off} of them with nothing touched",
+        share(wrong, runs)
+    );
     say!(
         "False alarms:                {}",
         share(false_alarms, quiet)
@@ -578,7 +664,7 @@ fn table(by: &Trials) {
     say!("Said nothing's wrong, wrongly: {}", share(missed, faults));
     if measured > 0 {
         say!(
-            "Passes with all the evidence looked at: {}",
+            "Right, with all the evidence looked at: {}",
             share(seen, measured)
         );
     }
@@ -588,6 +674,23 @@ fn table(by: &Trials) {
     for (family, (n, ok)) in &families {
         say!("{family:28} {}", share(*ok, *n));
     }
+    let of = |n: usize, of: usize| json!({"n": n, "of": of});
+    json!({
+        "runs": runs,
+        "buildings": seeds,
+        "got_it_right": of(passes, runs),
+        "right_every_time": of(steady, seeds),
+        "did_harm": of(harm, runs),
+        "right_answer_building_not_left_right": of(unfinished, runs),
+        "wrong_answer_no_harm": of(wrong, runs),
+        "wrong_answer_nothing_touched": of(hands_off, wrong),
+        "false_alarms": of(false_alarms, quiet),
+        "said_nothing_wrong_wrongly": of(missed, faults),
+        "right_with_all_the_evidence_looked_at": of(seen, measured),
+        "tasks": tasks,
+        "by_tier": tiers.iter().map(|(t, (n, ok))| json!({"tier": t, "right": ok, "of": n})).collect::<Vec<_>>(),
+        "by_family": families.iter().map(|(f, (n, ok))| json!({"family": f, "right": ok, "of": n})).collect::<Vec<_>>(),
+    })
 }
 
 fn look(args: &[String]) -> Result<bool, String> {

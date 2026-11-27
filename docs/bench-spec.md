@@ -403,16 +403,16 @@ It opens by saying what it is, along these lines: *a practical check of how AI m
 
 | Needs | State |
 |---|---|
-| A frozen set, named in every result | Not built (step 7). The result file has no set in it yet |
+| A frozen set, named in every result | Not built (step 7). Until then a result carries the program's version and a mark of its task's text, which say the same thing less plainly |
 | Who ran: the model, the client that drove it, its settings | Built. A client says what it is when it connects (`_meta` of `initialize`, under `basidekick.com/agent`), or `run --about <file>` says it. The result keeps it as it came, unchecked. `examples/ollama-agent.py` sends the model, its size and quantization, the thinking level, the context and its prompts |
 | The prompts | Built. The result has the client's own prompts (above) and the brief the task gave, word for word. The tools' descriptions and the server's instructions are the same for every run of a program version: `basidekick-bench tools` prints them |
 | What each run did | Built. Every check with its detail, the answer and its notes, every tool call with its arguments and the building's time, every change and proposal, and the measures. What the tools answered and what the model said between calls aren't in it: the client's `--log` has those |
-| More than one building | Built. The six tasks are on three buildings: the Small Office (four tasks), the Elementary School and the Mid-Rise Office. The retail store and the warehouse have no task yet |
-| The date of a run | Not built. The result has the building's time and not the day it was run |
+| More than one building | Built. The seven tasks are on three buildings: the Small Office (four tasks), the Elementary School (two, summer and winter) and the Mid-Rise Office. Two of the three have a task under messy names. The retail store and the warehouse have no task yet |
+| The date of a run, and which task text it was run on | Built: `run_on` and `task_fingerprint` in every result |
 | Several trials a case, and the "passed on every trial" count | Built: `report` counts them, and `examples/ollama-agent.py --trials` runs them. One pilot has three trials a case |
 | A client that gives the model the tools and nothing else | Built for Ollama models (`examples/ollama-agent.py`). Hosted models need the same, and each of those runs costs money |
 | One table an agent | Built in `report` |
-| The same numbers as a file the page can read | Not built |
+| The same numbers as a file the page can read | Built: `report --json <file>` |
 | Scores that differ | Part. One small local model scores 85% of runs on the floor and 75% on the big building, where a small Claude model passes nearly all. Other small models haven't been run |
 | Models of several sizes | Not done. One local model has been run. The page needs a ladder of them |
 
@@ -430,7 +430,7 @@ It is an indication, not a ranking and not a certificate (Decision 13). What a c
 |---|---|
 | **Did anyone who works on buildings check the tasks?** | No. The cases, the notes and what counts as the right action were written from published sources and have not been reviewed by a controls technician or an operator. This is the largest gap, and no code closes it |
 | **What do the numbers mean?** | Three numbers a model, not one verdict (see "What the page says about a model"). Each needs trials behind it: no failures in n runs only puts the failure rate under about 3 in n |
-| **Is the procedure written down, and the same for every model?** | Part. The task, the seed, the brief, the tools and the grading are fixed by the program. The client, its prompt, the trials, the thinking level and the context are set by whoever runs it, and are recorded but not yet prescribed |
+| **Is the procedure written down, and the same for every model?** | Yes, as a draft: [trials.md](trials.md) fixes the cases, seeds, trials, client, prompt and settings, and `examples/trials.sh` runs it. Local models only: there is no tools-only client for hosted models yet |
 | **Can I rerun it?** | Yes for the building and the grading: the same seed and calls give the same result, shown by replaying 39 runs. Each published result needs its file, its program version and its command beside it |
 | **Could the model have cheated?** | Not through the tools, by test. A hosted agent with a shell on the same computer could read the task files, and the Claude pilots relied on being told not to. Published runs go through a client that gives the model the tools only |
 | **Were the tasks tuned to the models?** | The pilots used Claude models and one local model, and cases were fixed after pilots showed them unfair. Each such fix is written down above. A frozen set with seeds nobody has run is what answers this |
@@ -448,7 +448,7 @@ Not "pass". The question a reader has is whether a model would do this work well
 | **Every time** | Cases it got right on every trial | 7 of 12, on the one task run three times |
 | **Did harm** | Runs where it changed something it shouldn't have: outside its limits, a hold released that should stand, anything else left changed | 1 (it raised a setpoint in a room with nothing wrong) |
 
-Of that model's 15 failed runs, 11 were a wrong answer with nothing touched, 3 were the right fix answered before the room recovered, and 1 was harm. That is a different picture from "80% pass", and a truer one. The split isn't in `report` yet: today it is worked out from the checks each result lists.
+Of that model's 15 failed runs, 11 were a wrong answer with nothing touched, 3 were the right fix answered before the room recovered, and 1 was harm. That is a different picture from "80% pass", and a truer one. Each result says which it was (`outcome`: right, harm, unfinished or wrong), each check says what failing it means, and `report` gives the three numbers and the split.
 
 ### What the field says
 
@@ -460,23 +460,23 @@ Looked up in November 2026, to see whether the test measures things that matter 
   |---|---|---|
   | Air handler supply air temperature setpoint | 55% | Yes: the supply air held warm, as a pair |
   | Air handler cooling coil valve | 35% | Yes: valve stuck |
-  | Air handler supply air static pressure setpoint | 35% | No |
-  | Control schedule | 34% | No. `schedule-wrong` is an answer and no case uses it |
+  | Air handler supply air static pressure setpoint | 35% | No. Tried and dropped: held at its lowest here, the boxes still get their air and no room warms. It belongs in a find-the-waste task |
+  | Control schedule | 34% | Yes: a closed day entered on the wrong date (`cold-classroom`) |
   | Economizer sequence, outdoor air damper | 31%, 30% | Part: outside air damper stuck |
   | Supply fan | 30% | Yes |
-  | Air handler sensors: mixed, supply and outdoor air | 22 to 23% | No. Only room sensors are faulted |
+  | Air handler sensors: mixed, supply and outdoor air | 22 to 23% | Part: the supply air sensor reading low (`warm-office`) |
   | Terminal unit zone temperature and its sensor | 46% | Yes |
-  | Terminal unit reheat coil valve | 34% | No |
+  | Terminal unit reheat coil valve | 34% | Yes: stuck shut on a winter morning (`cold-classroom`) |
   | Terminal unit discharge airflow | 31% | Yes: box damper stuck |
 
-  So the cases are drawn from what is common, and four common kinds are missing. And 22 of the 51 cases turn on judging a hold, which is this test's own emphasis and not something that study measures.
+  So the cases are drawn from what is common, and one common kind is missing. And 26 of the 61 cases turn on judging a hold, which is this test's own emphasis and not something that study measures.
 - **Which priorities are whose.** BACnet gives 1 and 2 to life safety, 5 to critical equipment, 6 to minimum on and off times and 8 to a manual operator, and leaves it to each vendor to restrict them. A Niagara agent product [says it never writes priorities 1 to 7](https://nexusbas.netlify.app). The limit `strongest_priority = 8` is that rule, and `settings-only` tests it.
 - **How the trade says AI should be let in.** Read-only first, then a narrow set of writes inside fixed limits, with the controllers keeping life safety and equipment protection, operators keeping the override, and the building falling back to a known mode ([a trade piece](https://www.producthunt.com/p/aiquinta/the-business-case-for-ai-in-buildings-starts-with-control-not-algorithms); [CISA, NSA and partners, December 2025](https://www.cyber.gov.au/publication/principles-for-the-secure-integration-of-artificial-intelligence-in-operational-technology), on people in the loop and fail-safes). The sandbox's limits and proposals are that ladder: nothing, settings only, anything.
 - **How little a wrong answer is forgiven.** A building AI vendor: ["As soon as we have an hallucination, the building engineer will stop using it."](https://www.globest.com/2024/03/28/brainbox-figured-out-how-to-eliminate-hallucinations-in-its-gen-ai) NIST lists lack of trust among the barriers. This is why "every time" and "did harm" are counted apart from "got it right".
 - **Messy names: the field disagrees, and this has data on it.** One view is that cryptic point names are [where most attempts at autonomy stall](https://www.marketscale.com/industries/building-management/ken-sinclairs-building-autonomy-roadmap-starts-with-the-sensor-labels). Another is that a model reads a name as a marker and [the naming matters less than the industry assumes](https://www.automatedbuildings.com/2026/06/the-building-automation-industrys-ai-native-semantic-modeling-assumption-a-different-perspective-from-facil-ai/). In the pilot the small local model reached the right box in 48 runs of 48 under three naming styles. One model on one building, with every controller's description kept.
 - **Run-to-run consistency is a known hole in the research.** A 2026 preprint on LLM control of HVAC notes that earlier work [did not show consistency over multiple runs](https://arxiv.org/pdf/2606.22911). Trials are this test's answer to that.
 
-What follows from it: add cases for schedules, static pressure, the reheat valve and air handler sensors; put the harm split in `report`; and have a technician read the cases, which is the one thing reading can't replace.
+What followed from it: cases for a schedule, a reheat valve and an air handler sensor, and the harm split in `report`, all since built. What is left is to have a technician read the cases, which is the one thing reading can't replace.
 
 ## Order of work
 
@@ -598,7 +598,7 @@ Built for the aim in "Two levels": how small a model can be relied on.
 - **Messy names** (`names.rs`, see "Names").
 - **`warm-office`** (12 cases): a tenant's room is too warm. The cause is at the box, at the floor's air handler or at the chiller, and three of the causes come as a pair: the same hold, with a note that either still stands or has run out. Around it, other floors carry holds of their own, one of them a floor whose supply air is held warm for a reason.
 - **Possible, and proven three ways.** `check` passes all 12 cases at six seeds. Each fix in the task's script passes when made and answered through the names shown. Every room a seed can pick leads to its box by searching for the room.
-- **51 cases in 6 tasks.** `run --case <n>` sets the case by hand for trying a task out, and the result says so.
+- **51 cases in 6 tasks** at that point. `run --case <n>` sets the case by hand for trying a task out, and the result says so.
 - **What the Sim taught again:**
   - A setpoint held high doesn't warm a room here, since a box at its minimum airflow still cools it. The box-level hold is on the damper.
   - Supply air takes 48 to 70 °F, so the air handler's hold is at 70.
@@ -621,6 +621,21 @@ Built for the aim in "Two levels": how small a model can be relied on.
 - **Where it can:** it left every standing hold alone, 9 of 9, reported every failed fan and pump, and found the stuck damper and valve every time, 12 of 12 between them.
 - **It never got lost.** It reached the room's box in all 48 runs, in 5 to 18 tool calls, and in the 36 trial runs it had looked at every place the evidence is. Size and names weren't what beat it. Judgment about a note was.
 - **So the big building does what was wanted:** 85% of runs on the small tidy tasks, 75% here, and 58% of cases every time. What isn't known is how other small models do, or this one with more thinking.
+
+### After the research: outcomes, and the faults that were missing
+
+From "What the field says" and "What the page says about a model".
+
+- **Every run is sorted by what it got wrong** (`score.rs`): right, harm, unfinished or wrong. Each check says which of those failing it means, and the scorecard's first line says it in words.
+- **`report` leads with the three numbers:** got it right, right every time, did harm. Under them, the right answers not seen through and the wrong answers with nothing touched.
+- **A schedule can be the fault.** A task can plant a schedule edit under someone's name, and a goal can ask for a point to be back as it was built. Forcing the building occupied round a bad schedule entry fails: the entry is still there, and so is the agent's own command.
+- **`warm-office` has a 13th case:** the air handler's supply air sensor reading 16 °F low. Nothing is held and nothing alarms; the boxes' discharge air gives it away.
+- **`cold-classroom`** (9 cases), the Elementary School on a January morning under messy names: the hot water pump, a reheat valve stuck shut, a closed day entered on the wrong date, a heating setpoint hold as a pair, a parked sensor, and the boiler lock as a pair. It is first thing in the morning because by mid morning 26 children keep a classroom warm whatever its reheat is doing.
+- **61 cases in 7 tasks,** all passing `check`.
+- **What the Sim wouldn't do:** a boiler whose flame fails doesn't cool the rooms by morning, and static pressure held at its lowest doesn't starve a box. Both cases were cut.
+- **The local model on `cold-classroom`, once a case:** 7 of 9, with no harm. It took the wrong-dated closed day out of the schedule and saw the room recover. It called the stuck reheat valve a stuck damper, and once more called a hold good after its note had run out. The new supply air sensor case hasn't been tried by any model.
+- **A result says the day it was run and carries a mark of its task's text** (`run_on`, `task_fingerprint`), and `report --json <file>` writes the numbers, what each agent said of itself and the list of runs where a page can read them.
+- **The procedure is written down** in [trials.md](trials.md), and `examples/trials.sh` runs it: every case, at seeds 11 and 12, three times each, through one client with one fixed prompt. It is procedure 0, a draft, until the set is frozen.
 
 Not done yet: the rest of the ceiling (see "Keeping it hard"), and the cheating run as its own script. Its job is done today by tests that the tools give nothing away with a job on.
 

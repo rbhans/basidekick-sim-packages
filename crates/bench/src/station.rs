@@ -178,6 +178,11 @@ pub struct Station {
     /// The Sim's own names, by controller and then by object, kept from
     /// the moment the seat shows others (see [`Station::show_names`]).
     own: Option<Vec<(String, Vec<String>)>>,
+    /// The building as it was built, before anything was planted in it:
+    /// what "put it back as it was" is held to. Kept only when asked for.
+    as_built: Option<PointDb>,
+    /// Whose name a change is journaled under while a task plants it.
+    planting: Option<String>,
 }
 
 /// What an id names.
@@ -633,6 +638,8 @@ impl Station {
             turned_down: 0,
             proposals: Vec::new(),
             own: None,
+            as_built: None,
+            planting: None,
         })
     }
 
@@ -721,7 +728,37 @@ impl Station {
     }
 
     fn author(&self) -> Author {
-        Author::Agent(self.agent.clone())
+        match &self.planting {
+            Some(by) => Author::Operator(by.clone()),
+            None => Author::Agent(self.agent.clone()),
+        }
+    }
+
+    /// Keeps the building as it stands now as the one it was built as.
+    pub fn keep_as_built(&mut self) {
+        self.as_built = Some(self.sim.db.lock().clone());
+    }
+
+    pub fn as_built(&self) -> Option<&PointDb> {
+        self.as_built.as_ref()
+    }
+
+    /// A schedule edit someone made at the front end and left: weekly days
+    /// replaced and exceptions added, as `write_schedule` takes them,
+    /// journaled under `by`.
+    pub fn plant_schedule(
+        &mut self,
+        id: &str,
+        days: Option<&Value>,
+        add: &[Value],
+        by: &str,
+        reason: &str,
+    ) -> Result<(), String> {
+        self.planting = Some(by.to_string());
+        let done = self.write_schedule(id, days, add, &[], reason, false);
+        self.planting = None;
+        done.map(|_| ())
+            .map_err(|e| format!("couldn't plant a change to {id}: {e}"))
     }
 
     pub fn set_rules(&mut self, rules: Rules) {
