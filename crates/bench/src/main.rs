@@ -4,6 +4,7 @@
 use bask_bench::check::{Script, check_set, check_tasks};
 use bask_bench::mcp::Server;
 use bask_bench::names::Naming;
+use bask_bench::ollama::Model;
 use bask_bench::score::{Run, summary};
 use bask_bench::station::{May, Options, Outside, Range, Rules, Station, parse_stamp, stamp};
 use bask_bench::task::{BUILTIN, Plan, Wording};
@@ -25,26 +26,52 @@ macro_rules! say {
 }
 
 const USAGE: &str = "\
-BASidekick Bench
+BASidekick Bench: a building with no window, for an AI agent to work
 
-  basidekick-bench run <task> [options]        give an agent a job in a building and score what
-                                               it does. Its tools are served on stdin and stdout
-                                               (MCP), so an MCP client runs this command itself
+Three ways to use it:
+
+  A building for your own agent. Put this in an MCP client's settings and it starts the
+  program itself:
+      { \"command\": \"basidekick-bench\", \"args\": [\"open\", \"small-office\"] }
+
+  A local model in the seat, with Ollama running and nothing else to install:
+      basidekick-bench open small-office --model <model>
+      basidekick-bench run too-cold --model <model>
+
+  A model through every case of every task, the same way each time (docs/trials.md):
+      basidekick-bench trials <model>
+
+Commands:
   basidekick-bench open <building> [options]   a building and the tools, with no job
-  basidekick-bench list                        the tasks
-  basidekick-bench check [task ...]            prove the tasks: every case has to be solvable,
-                                               and the shortcuts have to fail
+  basidekick-bench run <task> [options]        a job in a building, scored when the agent
+                                               answers or its time runs out
+  basidekick-bench trials <model> [options]    every case of every task, several times each,
+                                               with every result kept and added up
   basidekick-bench report [--json <file>] <result.json ...>
                                                add result files up, an agent at a time: how often
                                                it got it right, whether every time, whether it did
                                                harm. --json also writes the numbers to a file
+  basidekick-bench list                        the tasks and their cases
+  basidekick-bench buildings                   the buildings
+  basidekick-bench tools                       the agent's tools
+  basidekick-bench check [task ...]            prove the tasks: every case has to be solvable,
+                                               and the shortcuts have to fail
   basidekick-bench look <task> [options]       for writing tasks: a case's building as the
                                                agent finds it, with its answer
-  basidekick-bench buildings                   list the buildings
-  basidekick-bench tools                       list the agent's tools
+  basidekick-bench --version
 
 <task> is a built-in task's id or a task file ending in .toml.
 <building> is a built-in building's id or a package file ending in .toml.
+<model> is a model Ollama has that can call tools: `ollama list` shows them.
+
+With no --model, open and run serve the tools on stdin and stdout (MCP) for a client that
+started them. With --model, the program puts that model in the seat itself:
+  --model <model>       a model Ollama is serving
+  --think <level>       its thinking level, where it has one (default: the model's own)
+  --host <url>          where Ollama is (default http://localhost:11434)
+  --context <tokens>    how much context it is given (default 65536)
+  --replies <n>         the most replies taken from it (default 80)
+  --log <file>          every message to and from it, a line of JSON each
 
 Options for run:
   --seed <n>            which building the task makes: the day, the hour, the unit and what is
@@ -53,10 +80,12 @@ Options for run:
                         out, or for covering every case. The seed still picks the day, the
                         hour and the unit
   --brief <wording>     complaint, work-order or structured (default work-order)
-  --agent <name>        the name the agent's changes are kept under (default: the client's)
+  --agent <name>        the name the agent's changes are kept under (default: the client's,
+                        or the model's)
   --about <file>        a JSON object saying what the agent is: the model, its settings, the
                         prompt it was given. It goes in the result as it is (default: what
-                        the client says of itself when it connects, if it does)
+                        the client says of itself when it connects, or what is known of the
+                        model)
   --out <file>          where the result goes (default bench-results/<task>-seed<n>.json, numbered
                         on if it's there already, so running again is another trial)
 
@@ -75,6 +104,15 @@ Options for open:
   --range <list>        the values points may be set to, e.g. OCC-CLG-SP=70..78,OCC-HTG-SP=66..72
   --outside <what>      what becomes of a change outside those: propose (the default: it isn't
                         made and waits for a person) or refuse
+
+Options for trials, beside --think, --host, --context and --replies:
+  --out <folder>        where the results go (default trials/<model>). A run already there is
+                        left alone, so a set that was stopped carries on where it was
+  --seeds <list>        the seeds each case is run at (default 11,12)
+  --trials <n>          how many times at each (default 3)
+  --tasks <list>        only these tasks
+  Changing the seeds, the trials, the tasks, the context or the replies makes it something
+  other than the procedure in docs/trials.md, and the folder's name says so.
 
 Options for check:   --seeds <n>   seeds to try each case at (default 3)
 Options for look:    --seed <n>, --case <n>   the case, counting from 1 (default: the seed's)
@@ -124,6 +162,70 @@ fn subject<'a>(args: &'a [String], what: &str) -> Result<&'a str, String> {
         .ok_or(format!("{what}; --help says more"))
 }
 
+/// The options that put a local model in the seat.
+const MODEL: [&str; 6] = [
+    "--model",
+    "--think",
+    "--host",
+    "--context",
+    "--replies",
+    "--log",
+];
+
+/// The model the options name, if they name one: asked of Ollama first, so
+/// a model that isn't there is said before a building is built for it.
+fn model(opts: &Opts, name: Option<&str>) -> Result<Option<(Model, Value)>, String> {
+    let Some(name) = name.or(opts.value("--model")) else {
+        return match MODEL[1..].iter().find(|f| opts.value(f).is_some()) {
+            Some(flag) => Err(format!("{flag} goes with --model")),
+            None => Ok(None),
+        };
+    };
+    let mut model = Model::new(name);
+    if let Some(host) = opts.value("--host") {
+        model.host = host.trim_end_matches('/').to_string();
+    }
+    model.think = opts.value("--think").map(String::from);
+    model.context = opts
+        .whole("--context", model.context as u64, 4_000_000)?
+        .max(2048) as u32;
+    model.replies = opts
+        .whole("--replies", model.replies as u64, 10_000)?
+        .max(1) as u32;
+    let about = model.about()?;
+    Ok(Some((model, about)))
+}
+
+/// The name a model's changes are kept under: its own, with its thinking
+/// level when one was set.
+fn seat_name(model: &Model) -> String {
+    match &model.think {
+        Some(level) => format!("{} (thinking {level})", model.name),
+        None => model.name.clone(),
+    }
+}
+
+/// Puts the model in the seat and works the session with it. Returns what
+/// it said last.
+fn seat(
+    session: &mut Session,
+    (model, about): &(Model, Value),
+    agent: Option<&str>,
+    log: Option<&str>,
+) -> Result<String, String> {
+    session
+        .station
+        .set_agent(agent.unwrap_or(&seat_name(model)));
+    if session.about.is_none() {
+        session.about = Some(about.clone());
+    }
+    let mut file = match log {
+        Some(path) => Some(std::fs::File::create(path).map_err(|e| format!("{path}: {e}"))?),
+        None => None,
+    };
+    model.drive(session, file.as_mut().map(|f| f as &mut dyn Write))
+}
+
 /// Serves a session until the client goes away.
 fn serve(session: &mut Session, agent: Option<&str>) -> Result<(), String> {
     if let Some(name) = agent {
@@ -162,8 +264,15 @@ fn open(args: &[String]) -> Result<bool, String> {
             "--range",
             "--outside",
             "--names",
+            "--model",
+            "--think",
+            "--host",
+            "--context",
+            "--replies",
+            "--log",
         ],
     )?);
+    let model = model(&opts, None)?;
     let list = |flag: &str| -> Vec<&str> {
         opts.value(flag)
             .map(|v| {
@@ -233,7 +342,19 @@ fn open(args: &[String]) -> Result<bool, String> {
         opts.whole("--seed", 1, u64::MAX)?,
     )?;
     let mut session = Session::new(station);
-    serve(&mut session, opts.value("--agent"))?;
+    match &model {
+        // what the model made of the building is what a person came for
+        Some(model) => say!(
+            "{}",
+            seat(
+                &mut session,
+                model,
+                opts.value("--agent"),
+                opts.value("--log")
+            )?
+        ),
+        None => serve(&mut session, opts.value("--agent"))?,
+    }
     let from = session.station.handover();
     let changes = session
         .station
@@ -298,8 +419,22 @@ fn run(args: &[String]) -> Result<bool, String> {
     let which = subject(args, "run needs a task; `basidekick-bench list` shows them")?;
     let opts = Opts(options(
         &args[1..],
-        &["--seed", "--brief", "--agent", "--about", "--out", "--case"],
+        &[
+            "--seed",
+            "--brief",
+            "--agent",
+            "--about",
+            "--out",
+            "--case",
+            "--model",
+            "--think",
+            "--host",
+            "--context",
+            "--replies",
+            "--log",
+        ],
     )?);
+    let model = model(&opts, None)?;
     let seed = opts.whole("--seed", 1, u64::MAX)?;
     let wording = match opts.value("--brief") {
         None => Wording::default(),
@@ -338,7 +473,17 @@ fn run(args: &[String]) -> Result<bool, String> {
     };
     let mut run = Run::start(plan)?;
     run.session.about = about;
-    serve(&mut run.session, opts.value("--agent"))?;
+    match &model {
+        Some(model) => {
+            seat(
+                &mut run.session,
+                model,
+                opts.value("--agent"),
+                opts.value("--log"),
+            )?;
+        }
+        None => serve(&mut run.session, opts.value("--agent"))?,
+    }
     let card = run.score(true)?;
     let result = run.result(&card);
     let text = serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?;
@@ -350,6 +495,138 @@ fn run(args: &[String]) -> Result<bool, String> {
         out.display()
     );
     Ok(card.passed)
+}
+
+/// What docs/trials.md lays down: the seeds each case is run at, and how
+/// many times at each.
+const SEEDS: [u64; 2] = [11, 12];
+const TRIALS: u64 = 3;
+
+/// Runs a local model through every case of every task the same way each
+/// time, keeps every result, and adds them up. A run already there is left
+/// alone, so a set that was stopped carries on where it was.
+fn trials(args: &[String]) -> Result<bool, String> {
+    let name = subject(args, "trials needs a model: one `ollama list` shows")?;
+    let opts = Opts(options(
+        &args[1..],
+        &[
+            "--think",
+            "--host",
+            "--context",
+            "--replies",
+            "--seeds",
+            "--trials",
+            "--tasks",
+            "--out",
+        ],
+    )?);
+    let model = model(&opts, Some(name))?.expect("a model was named");
+    let seeds: Vec<u64> = match opts.value("--seeds") {
+        None => SEEDS.to_vec(),
+        Some(list) => list
+            .split(',')
+            .map(|s| {
+                s.trim()
+                    .parse::<u64>()
+                    .map_err(|_| "--seeds is whole numbers, e.g. 11,12")
+            })
+            .collect::<Result<_, _>>()?,
+    };
+    let times = opts.whole("--trials", TRIALS, 1000)?.max(1);
+    let only: Option<Vec<&str>> = opts
+        .value("--tasks")
+        .map(|list| list.split(',').map(str::trim).collect());
+    let mut tasks = Vec::new();
+    for source in BUILTIN {
+        let plan = Plan::new(source, 0, Wording::default())?;
+        if only
+            .as_ref()
+            .is_none_or(|o| o.contains(&plan.task.id.as_str()))
+        {
+            tasks.push((plan.task.id.clone(), *source, plan.task.cases.len()));
+        }
+    }
+    if let Some(missing) = only
+        .iter()
+        .flatten()
+        .find(|t| !tasks.iter().any(|(id, ..)| id == *t))
+    {
+        return Err(format!(
+            "no task {missing:?}; `basidekick-bench list` shows them"
+        ));
+    }
+    // anything but the procedure's own settings is said in the folder's name
+    let as_laid_down = seeds == SEEDS
+        && times == TRIALS
+        && only.is_none()
+        && model.0.context == Model::new("").context
+        && model.0.replies == Model::new("").replies;
+    let dir = match opts.value("--out") {
+        Some(dir) => PathBuf::from(dir),
+        None => {
+            let mut name: String = seat_name(&model.0)
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || "-._".contains(c) {
+                        c
+                    } else {
+                        '-'
+                    }
+                })
+                .collect();
+            if !as_laid_down {
+                name += "-not-the-procedure";
+            }
+            PathBuf::from("trials").join(name.replace("--", "-").trim_matches('-'))
+        }
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let total = tasks.iter().map(|t| t.2).sum::<usize>() * seeds.len() * times as usize;
+    let _ = writeln!(
+        io::stderr(),
+        "{}: {total} runs into {}{}",
+        seat_name(&model.0),
+        dir.display(),
+        if as_laid_down {
+            ""
+        } else {
+            " (not the procedure in docs/trials.md)"
+        }
+    );
+    let mut files = Vec::new();
+    let mut n = 0;
+    for (id, source, cases) in &tasks {
+        for seed in &seeds {
+            for case in 1..=*cases {
+                for trial in 1..=times {
+                    n += 1;
+                    let file = dir.join(format!("{id}-seed{seed}-case{case}-trial{trial}.json"));
+                    files.push(file.to_string_lossy().into_owned());
+                    if file.metadata().is_ok_and(|m| m.len() > 0) {
+                        continue;
+                    }
+                    let mut run = Run::start(Plan::of_case(source, *seed, case - 1)?)?;
+                    let log = file.with_extension("log");
+                    seat(&mut run.session, &model, None, log.to_str())?;
+                    let card = run.score(true)?;
+                    let result = run.result(&card);
+                    let text = serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?;
+                    std::fs::write(&file, text + "\n")
+                        .map_err(|e| format!("{}: {e}", file.display()))?;
+                    let said = summary(&result);
+                    let _ = writeln!(
+                        io::stderr(),
+                        "{n} of {total}  {id} seed {seed} case {case} trial {trial}: {}",
+                        said.lines().nth(1).unwrap_or_default()
+                    );
+                }
+            }
+        }
+    }
+    let numbers = dir.join("report.json").to_string_lossy().into_owned();
+    let mut args = vec!["--json".to_string(), numbers];
+    args.extend(files);
+    report(&args)
 }
 
 fn list() -> Result<bool, String> {
@@ -801,6 +1078,10 @@ fn main() {
             say!("{}", USAGE.trim_end());
             Ok(true)
         }
+        Some("--version" | "-V" | "version") => {
+            say!("basidekick-bench {}", env!("CARGO_PKG_VERSION"));
+            Ok(true)
+        }
         Some("buildings") => {
             for p in bask_bench::buildings() {
                 say!("{:20} {} — {}", p.id, p.name, p.tagline);
@@ -818,6 +1099,7 @@ fn main() {
         Some("list") => list(),
         Some("check") => check(rest),
         Some("report") => report(rest),
+        Some("trials") => trials(rest),
         Some("look") => look(rest),
         Some(other) => Err(format!("no command {other:?}; --help lists them")),
     };

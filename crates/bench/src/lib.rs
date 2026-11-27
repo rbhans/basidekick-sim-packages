@@ -6,6 +6,7 @@
 //!   building's installers left them.
 //! - [`tools`] names those as the agent's tools and keeps every call made.
 //! - [`mcp`] serves the tools over the Model Context Protocol.
+//! - [`ollama`] puts a local model in the seat with no client at all.
 //! - [`task`] is a job with a known answer, and the building a seed makes of it.
 //! - [`score`] judges a run from what the building recorded.
 //! - [`check`] proves a task can be solved, and that the shortcuts fail.
@@ -16,6 +17,7 @@
 pub mod check;
 pub mod mcp;
 pub mod names;
+pub mod ollama;
 pub mod score;
 pub mod station;
 pub mod task;

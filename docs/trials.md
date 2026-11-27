@@ -21,11 +21,11 @@ Each run is `basidekick-bench run <task> --seed <seed> --case <case>`. The case 
 
 ## How a model is given the job
 
-- **The model gets the tools and nothing else.** No shell, no files, no web, no other tools. For a local model that is `examples/ollama-agent.py`, which talks to the model through Ollama and to the building over MCP.
+- **The model gets the tools and nothing else.** No shell, no files, no web, no other tools. For a local model the program does this itself: `basidekick-bench trials` talks to the model through Ollama and hands it the building's tools, with no other program between.
 - **The prompt is fixed.** One sentence: *"You are at the operator's workstation of a building's automation system. The tools are all you have. Call task to read your job, do it, then call submit."* If the model stops without answering, it is told *"Carry on with the tools. When you have finished, call submit."*, three times at most.
 - **Nothing about buildings is added.** No hints, no examples, no description of the points. What the model knows about the building comes through the tools.
 - **The settings are stated.** Context of 65,536 tokens, 80 replies at most. Thinking is the model's own default, or a level that is named in the row. A model run at two thinking levels is two rows.
-- **All of this is written into each result** by the client: the model, its size and quantization, the settings and every prompt.
+- **All of this is written into each result:** the model, its size and quantization as Ollama gives them, the settings and every prompt.
 
 A hosted model has to meet the same rule, tools only, and no client for that has been written yet. A hosted model run through an agent that has a shell isn't a Trials run.
 
@@ -39,11 +39,13 @@ A hosted model has to meet the same rule, tools only, and no client for that has
 
 ```bash
 ollama pull <model>
-examples/trials.sh <model>            # the model's default thinking
-examples/trials.sh <model> low        # or a named level
+basidekick-bench trials <model>                # the model's default thinking
+basidekick-bench trials <model> --think low    # or a named level
 ```
 
-It writes one result file a run to `trials/<model>/`, picks up where it stopped if interrupted, and ends by writing `report.json` beside them. On one computer the 366 runs take some hours.
+It needs Ollama running and nothing else. It writes one result file a run to `trials/<model>/`, with a log of what the model said beside each, picks up where it stopped if interrupted, and ends by writing `report.json`. On one computer the 366 runs take some hours.
+
+Changing the seeds, the trials, the tasks, the context or the replies (`--seeds`, `--trials`, `--tasks`, `--context`, `--replies`) makes it something other than this procedure, and the folder is named `...-not-the-procedure` so it can't be mistaken for one.
 
 ## What is published
 

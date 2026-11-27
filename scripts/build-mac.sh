@@ -4,6 +4,8 @@
 #   scripts/build-mac.sh --universal  one app for Apple silicon and Intel
 #   scripts/build-mac.sh --debug      bundle the debug build (quick, for trying the UI)
 # The terminal runner, basidekick-sim-cli, goes inside the app next to it.
+# BASidekick Bench, which has no window, is a download of its own:
+# dist/basidekick-bench-<version>-macos-<arch>.tar.gz.
 set -e
 cd "$(dirname "$0")/.."
 NAME="BASidekick Building Sim"
@@ -14,15 +16,19 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 case "$1" in
   --debug)
-    cargo build -p basidekick-sim -p basidekick-sim-cli
+    cargo build -p basidekick-sim -p basidekick-sim-cli -p bask-bench
     cp target/debug/basidekick-sim target/debug/basidekick-sim-cli "$APP/Contents/MacOS/"
+    BENCH=target/debug/basidekick-bench
     ARCH=$(uname -m)
     ;;
   --universal)
     rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
     for t in aarch64-apple-darwin x86_64-apple-darwin; do
-      cargo build --release --target $t -p basidekick-sim -p basidekick-sim-cli
+      cargo build --release --target $t -p basidekick-sim -p basidekick-sim-cli -p bask-bench
     done
+    BENCH=target/basidekick-bench-universal
+    lipo -create -output "$BENCH" \
+      target/aarch64-apple-darwin/release/basidekick-bench target/x86_64-apple-darwin/release/basidekick-bench
     for b in basidekick-sim basidekick-sim-cli; do
       lipo -create -output "$APP/Contents/MacOS/$b" \
         "target/aarch64-apple-darwin/release/$b" "target/x86_64-apple-darwin/release/$b"
@@ -30,8 +36,9 @@ case "$1" in
     ARCH=universal
     ;;
   *)
-    cargo build --release -p basidekick-sim -p basidekick-sim-cli
+    cargo build --release -p basidekick-sim -p basidekick-sim-cli -p bask-bench
     cp target/release/basidekick-sim target/release/basidekick-sim-cli "$APP/Contents/MacOS/"
+    BENCH=target/release/basidekick-bench
     ARCH=$(uname -m)
     ;;
 esac
@@ -71,3 +78,13 @@ ZIP="dist/basidekick-sim-$VERSION-macos-$ARCH.zip"
 rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 echo "built $APP and $ZIP"
+
+# the Bench: one program, its procedure and an installer
+STAGE="dist/basidekick-bench-$VERSION-macos-$ARCH"
+rm -rf "$STAGE" "$STAGE.tar.gz"
+mkdir -p "$STAGE"
+cp "$BENCH" "$STAGE/basidekick-bench"
+codesign --force --sign - "$STAGE/basidekick-bench"
+cp packaging/bench/install.sh packaging/bench/README.txt docs/trials.md LICENSE-MIT LICENSE-APACHE "$STAGE/"
+tar -C dist -czf "$STAGE.tar.gz" "$(basename "$STAGE")"
+echo "built $STAGE.tar.gz"

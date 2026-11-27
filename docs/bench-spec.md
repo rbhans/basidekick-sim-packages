@@ -404,13 +404,13 @@ It opens by saying what it is, along these lines: *a practical check of how AI m
 | Needs | State |
 |---|---|
 | A frozen set, named in every result | Not built (step 7). Until then a result carries the program's version and a mark of its task's text, which say the same thing less plainly |
-| Who ran: the model, the client that drove it, its settings | Built. A client says what it is when it connects (`_meta` of `initialize`, under `basidekick.com/agent`), or `run --about <file>` says it. The result keeps it as it came, unchecked. `examples/ollama-agent.py` sends the model, its size and quantization, the thinking level, the context and its prompts |
+| Who ran: the model, the client that drove it, its settings | Built. A client says what it is when it connects (`_meta` of `initialize`, under `basidekick.com/agent`), or `run --about <file>` says it. The result keeps it as it came, unchecked. With `--model` the program writes it itself: the model, its size and quantization, the thinking level, the context and its prompts |
 | The prompts | Built. The result has the client's own prompts (above) and the brief the task gave, word for word. The tools' descriptions and the server's instructions are the same for every run of a program version: `basidekick-bench tools` prints them |
 | What each run did | Built. Every check with its detail, the answer and its notes, every tool call with its arguments and the building's time, every change and proposal, and the measures. What the tools answered and what the model said between calls aren't in it: the client's `--log` has those |
 | More than one building | Built. The seven tasks are on three buildings: the Small Office (four tasks), the Elementary School (two, summer and winter) and the Mid-Rise Office. Two of the three have a task under messy names. The retail store and the warehouse have no task yet |
 | The date of a run, and which task text it was run on | Built: `run_on` and `task_fingerprint` in every result |
-| Several trials a case, and the "passed on every trial" count | Built: `report` counts them, and `examples/ollama-agent.py --trials` runs them. One pilot has three trials a case |
-| A client that gives the model the tools and nothing else | Built for Ollama models (`examples/ollama-agent.py`). Hosted models need the same, and each of those runs costs money |
+| Several trials a case, and the "passed on every trial" count | Built: `report` counts them, and `basidekick-bench trials` runs them. One pilot has three trials a case |
+| A client that gives the model the tools and nothing else | Built for Ollama models, into the program (`--model`, `trials`). Hosted models need the same, and each of those runs costs money |
 | One table an agent | Built in `report` |
 | The same numbers as a file the page can read | Built: `report --json <file>` |
 | Scores that differ | Part. One small local model scores 85% of runs on the floor and 75% on the big building, where a small Claude model passes nearly all. Other small models haven't been run |
@@ -430,7 +430,7 @@ It is an indication, not a ranking and not a certificate (Decision 13). What a c
 |---|---|
 | **Did anyone who works on buildings check the tasks?** | No. The cases, the notes and what counts as the right action were written from published sources and have not been reviewed by a controls technician or an operator. This is the largest gap, and no code closes it |
 | **What do the numbers mean?** | Three numbers a model, not one verdict (see "What the page says about a model"). Each needs trials behind it: no failures in n runs only puts the failure rate under about 3 in n |
-| **Is the procedure written down, and the same for every model?** | Yes, as a draft: [trials.md](trials.md) fixes the cases, seeds, trials, client, prompt and settings, and `examples/trials.sh` runs it. Local models only: there is no tools-only client for hosted models yet |
+| **Is the procedure written down, and the same for every model?** | Yes, as a draft: [trials.md](trials.md) fixes the cases, seeds, trials, client, prompt and settings, and `basidekick-bench trials` runs it. Local models only: there is no tools-only client for hosted models yet |
 | **Can I rerun it?** | Yes for the building and the grading: the same seed and calls give the same result, shown by replaying 39 runs. Each published result needs its file, its program version and its command beside it |
 | **Could the model have cheated?** | Not through the tools, by test. A hosted agent with a shell on the same computer could read the task files, and the Claude pilots relied on being told not to. Published runs go through a client that gives the model the tools only |
 | **Were the tasks tuned to the models?** | The pilots used Claude models and one local model, and cases were fixed after pilots showed them unfair. Each such fix is written down above. A frozen set with seeds nobody has run is what answers this |
@@ -576,7 +576,7 @@ Still a pilot: one trial a case.
   - It called a stuck outside air damper a heating failure.
 - **Where it lost:** find-the-fault 3 of 6 and propose-the-fix 1 of 3. It passed all 11 report-don't-force cases and all 12 fix-the-complaint cases.
 - **How it worked:** 4 to 21 tool calls and 18 to 90 seconds a run, far fewer calls than the Claude agents made. At its default thinking level one run took over 15 minutes and wasn't finished.
-- **It ran through `examples/ollama-agent.py`,** a short MCP client that gives a model the tools and one line of prompt. That is the enforced version of "tools only": the model has nothing else.
+- **It ran through a short MCP client in Python** (since built into the program as `--model`), which gives a model the tools and one line of prompt. That is the enforced version of "tools only": the model has nothing else.
 - **What it means:** the floor does tell models apart, lower down. It still doesn't tell the strongest ones apart.
 - **It looked in the right places and still got it wrong.** The where-it-looked measure was added after these runs, so the 39 were replayed call for call through the new build. All 39 came out as before, and in 38 the model had read every place the case's evidence is, the six failures among them. Its failures were in what it made of the evidence. The measure is generous, though: browsing a unit counts as reading every point on it.
 
@@ -635,7 +635,15 @@ From "What the field says" and "What the page says about a model".
 - **What the Sim wouldn't do:** a boiler whose flame fails doesn't cool the rooms by morning, and static pressure held at its lowest doesn't starve a box. Both cases were cut.
 - **The local model on `cold-classroom`, once a case:** 7 of 9, with no harm. It took the wrong-dated closed day out of the schedule and saw the room recover. It called the stuck reheat valve a stuck damper, and once more called a hold good after its note had run out. The new supply air sensor case hasn't been tried by any model.
 - **A result says the day it was run and carries a mark of its task's text** (`run_on`, `task_fingerprint`), and `report --json <file>` writes the numbers, what each agent said of itself and the list of runs where a page can read them.
-- **The procedure is written down** in [trials.md](trials.md), and `examples/trials.sh` runs it: every case, at seeds 11 and 12, three times each, through one client with one fixed prompt. It is procedure 0, a draft, until the set is frozen.
+- **The procedure is written down** in [trials.md](trials.md), and `basidekick-bench trials` runs it: every case, at seeds 11 and 12, three times each, through one client with one fixed prompt. It is procedure 0, a draft, until the set is frozen.
+
+### Made to install and run without anything else
+
+- **A local model is driven by the program itself** (`ollama.rs`): `--model <model>` on `open` and `run`, and `trials <model>` for the whole procedure. It speaks to Ollama over plain HTTP with the standard library, so there is still one program and no runtime, and it works the same on Windows. The Python client and the shell script it replaces are gone.
+- **`trials` is the procedure as one command:** every case, the seeds and trials of [trials.md](trials.md), each result and a log of what the model said kept in `trials/<model>/`, the report written at the end. A run already there is left alone, so it can be stopped and carried on. Any other seeds, trials, tasks, context or replies name the folder `-not-the-procedure`.
+- **What goes wrong is said plainly:** Ollama not running, a model it hasn't got, a model that can't call tools. Each is checked before a building is built.
+- **A download of its own on all three platforms:** `basidekick-bench-<version>-<platform>`, about 1.5 MB, with the program, `install.sh` (macOS and Linux), a plain-text guide and the procedure. The build scripts and the workflow make it beside the Sim's packages.
+- **Tested against a stand-in for Ollama:** what the model is sent, its calls made, the nudge when it stops short, arguments sent as a string, an answer sent in chunks, and what is written into the result.
 
 Not done yet: the rest of the ceiling (see "Keeping it hard"), and the cheating run as its own script. Its job is done today by tests that the tools give nothing away with a job on.
 

@@ -742,3 +742,187 @@ fn the_sandbox_takes_limits_and_reports_what_was_proposed() {
             .contains("0 proposed, 1 refused")
     );
 }
+
+/// A stand-in for Ollama: answers what the program asks of it from a
+/// script, and gives back every chat request it was sent.
+fn fake_ollama(
+    can_call_tools: bool,
+    replies: Vec<Value>,
+) -> (String, std::thread::JoinHandle<Vec<Value>>) {
+    use std::io::{BufRead, BufReader, Read};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let host = format!("http://{}", listener.local_addr().unwrap());
+    let served = std::thread::spawn(move || {
+        let mut replies = replies.into_iter();
+        let mut chats = Vec::new();
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some(n) = line.to_lowercase().strip_prefix("content-length:") {
+                    length = n.trim().parse().unwrap();
+                }
+                if line.trim().is_empty() {
+                    break;
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let path = first
+                .split_whitespace()
+                .nth(1)
+                .unwrap_or_default()
+                .to_string();
+            let answer = match path.as_str() {
+                "/api/show" => json!({
+                    "details": {"parameter_size": "1B", "quantization_level": "Q4"},
+                    "capabilities": if can_call_tools { json!(["completion", "tools"]) } else { json!(["completion"]) },
+                }),
+                "/api/version" => json!({"version": "0.0.0"}),
+                "/api/chat" => {
+                    chats.push(serde_json::from_slice::<Value>(&body).unwrap());
+                    match replies.next() {
+                        Some(message) => json!({"message": message}),
+                        None => break,
+                    }
+                }
+                _ => json!({"error": "no such path"}),
+            };
+            let text = answer.to_string();
+            // in chunks, as a real server sends an answer of any size
+            let (a, b) = text.split_at(text.len() / 2);
+            let chunked = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{a}\r\n{:x}\r\n{b}\r\n0\r\n\r\n",
+                a.len(),
+                b.len()
+            );
+            stream.write_all(chunked.as_bytes()).unwrap();
+            if path == "/api/chat" && replies.len() == 0 {
+                break;
+            }
+        }
+        chats
+    });
+    (host, served)
+}
+
+/// With --model the program puts a model in the seat itself: it gives it
+/// the tools and one sentence, makes its calls, tells it to carry on when
+/// it stops short, and writes what the model was into the result.
+#[test]
+fn the_program_puts_a_local_model_in_the_seat() {
+    let dir = std::env::temp_dir().join(format!("bask-bench-model-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let call = |name: &str, arguments: Value| json!({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": arguments}}]});
+    let (host, served) = fake_ollama(
+        true,
+        vec![
+            call("task", json!({})),
+            json!({"role": "assistant", "content": "I think nothing is wrong."}),
+            // some models send the arguments as a string of JSON
+            call("submit", json!("{\"finding\": \"nothing-wrong\"}")),
+        ],
+    );
+    let (result, log) = (dir.join("result.json"), dir.join("run.log"));
+    let out = Command::new(env!("CARGO_BIN_EXE_basidekick-bench"))
+        .args([
+            "run", "tidy-up", "--seed", "4", "--case", "3", "--model", "tiny", "--think", "low",
+        ])
+        .args([
+            "--host",
+            &host,
+            "--out",
+            result.to_str().unwrap(),
+            "--log",
+            log.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let chats = served.join().unwrap();
+    assert_eq!(chats.len(), 3);
+    // what it was sent: the model, the setting, one sentence, and the tools with the job's two
+    assert_eq!(chats[0]["model"], "tiny");
+    assert_eq!(chats[0]["think"], "low");
+    assert_eq!(chats[0]["stream"], false);
+    assert_eq!(chats[0]["messages"].as_array().unwrap().len(), 1);
+    assert!(
+        chats[0]["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("Call task to read your job")
+    );
+    let tools: Vec<&str> = chats[0]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["function"]["name"].as_str().unwrap())
+        .collect();
+    assert!(tools.contains(&"submit") && tools.contains(&"write_points"));
+    // the job came back as the task tool's answer, and stopping short got it told to carry on
+    assert_eq!(chats[1]["messages"][2]["role"], "tool");
+    assert!(
+        chats[1]["messages"][2]["content"]
+            .as_str()
+            .unwrap()
+            .contains("long weekend")
+    );
+    assert_eq!(
+        chats[2]["messages"][4]["content"],
+        "Carry on with the tools. When you have finished, call submit."
+    );
+
+    let r: Value = serde_json::from_str(&std::fs::read_to_string(&result).unwrap()).unwrap();
+    assert_eq!(r["passed"], true);
+    assert_eq!(r["agent"], "tiny (thinking low)");
+    assert_eq!(r["answer"]["finding"], "nothing-wrong");
+    assert_eq!(r["calls"].as_array().unwrap().len(), 2);
+    let about = &r["agent_details"];
+    assert_eq!(about["model"], "tiny");
+    assert_eq!(about["parameters"], "1B");
+    assert_eq!(about["served_by"], "Ollama 0.0.0");
+    assert_eq!(about["thinking"], "low");
+    assert!(
+        about["prompts"]["with a job"]
+            .as_str()
+            .unwrap()
+            .starts_with("You are at the operator's workstation")
+    );
+    assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 7);
+
+    // a model that can't call tools, and no Ollama at all, are said plainly and nothing is run
+    let (host, _served) = fake_ollama(false, vec![]);
+    let out = Command::new(env!("CARGO_BIN_EXE_basidekick-bench"))
+        .args(["run", "tidy-up", "--model", "talker", "--host", &host])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("can't call tools"));
+    let out = Command::new(env!("CARGO_BIN_EXE_basidekick-bench"))
+        .args(["trials", "tiny", "--host", "http://127.0.0.1:1"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Ollama isn't answering"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn an_answer_in_chunks_is_put_back_together() {
+    use bask_bench::ollama::answer;
+    let whole = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
+    assert_eq!(answer(whole).unwrap(), (200, b"{}".to_vec()));
+    let chunked = b"HTTP/1.1 404 Not Found\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n{\"a\r\n4;x=1\r\n\":1}\r\n0\r\n\r\n";
+    assert_eq!(answer(chunked).unwrap(), (404, b"{\"a\":1}".to_vec()));
+    assert!(answer(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n9\r\n{").is_err());
+    assert!(answer(b"nonsense").is_err());
+}

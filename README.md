@@ -14,6 +14,8 @@ Every push builds all three platforms in GitHub Actions (`.github/workflows/buil
 | Windows 10/11 (x64) | `basidekick-sim-<version>-windows-x86_64.zip` with `BASidekick Building Sim.exe` | It's unsigned: SmartScreen → **More info** → **Run anyway**. Allow it through Windows Firewall on private networks, or BACnet requests never reach it. |
 | Linux (x86_64; `scripts/build-linux.sh` also builds on aarch64) | `basidekick-sim-<version>-linux-x86_64.tar.gz` | `./install.sh` puts it in `~/.local/bin` with a desktop launcher. The app needs X11 or Wayland and a Vulkan driver; `basidekick-sim-cli` needs neither. |
 
+**BASidekick Bench**, the building with no window for AI agents (below), is a download of its own beside those: `basidekick-bench-<version>-<platform>`, one program of about 1.5 MB with an installer and a plain-text guide. On macOS and Linux, `./install.sh` puts it in `~/.local/bin`. On Windows, run `basidekick-bench.exe` from where you put it. It needs nothing else, and Ollama only if a local model is to take the seat.
+
 ### Building it yourself
 
 | Platform | Command | Needs |
@@ -278,6 +280,7 @@ For a job with a known answer and a score, `run` takes a task in place of a buil
 |---|---|
 | `run <task>` | Gives the agent a job, and scores what it did when it submits or its time runs out |
 | `open <building>` | The sandbox: a building and the tools, with no job |
+| `trials <model>` | A local model through every case of every task, several times each |
 | `list` | The tasks and their cases |
 | `check` | Proves the tasks: every case solvable, every shortcut failing |
 | `report <files>` | Adds result files up, an agent at a time: how often it got it right, whether it did every time, and whether it did harm |
@@ -303,16 +306,15 @@ For a job with a known answer and a score, `run` takes a task in place of a buil
 - **It shows what a front end shows.** A controller off the network reads as down and nothing more, and nothing says what was planted.
 - **Every change is journaled** with the agent's name, the building's time and the reason given.
 
-**A local model** can take the seat too. `examples/ollama-agent.py` gives the tools to a model from [Ollama](https://ollama.com), with Python 3 and nothing to install:
+**A local model** can take the seat with nothing else installed. With [Ollama](https://ollama.com) running and a model that can call tools, `--model` puts it in the seat in place of serving the tools to a client:
 
 ```bash
-python3 examples/ollama-agent.py <model> --trials 5 -- basidekick-bench run too-cold --seed 3
-basidekick-bench report bench-results/*.json
+basidekick-bench open small-office --model <model>     # look round, and say what it finds
+basidekick-bench run too-cold --model <model>          # a job, scored
+basidekick-bench trials <model>                        # every case of every task
 ```
 
-`--trials` runs it again from the start, each run to its own result file, and `report` says how often the model got it right, whether it did every time, and whether it did harm.
-
-`examples/trials.sh <model>` runs a model through every case of every task the way [docs/trials.md](docs/trials.md) lays down: the same seeds, trials, prompt and settings for every model, with every result kept.
+`trials` runs a model through all 61 cases the way [docs/trials.md](docs/trials.md) lays down: the same seeds, trials, prompt and settings for every model, with every result kept in `trials/<model>/` and added up at the end. Stopped part way, it carries on where it was. `report` says how often the model got it right, whether it did every time, and whether it did harm.
 
 **A task** (`tasks/*.toml`) is one brief, such as "the open office is too cold", over several cases the seed picks from: a failed part, a command someone left on, a unit a service tech locked off, or nothing wrong. Each calls for something different: fix it, report it and leave it, or say nothing's wrong. Around it the building has other holds and old alarms that aren't the answer.
 
