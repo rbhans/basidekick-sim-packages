@@ -563,6 +563,8 @@ impl Run {
             "brief": self.plan.wording.id(),
             "names": self.plan.names.id(),
             "agent": station.agent(),
+            "agent_details": self.session.about,
+            "job": self.plan.brief(),
             "building": self.plan.task.building,
             "handover": stamp(station.handover()),
             "ended": stamp(station.now()),

@@ -6,13 +6,18 @@
 //! `tools/list` and `tools/call`. There is no async runtime and no SDK
 //! behind it, so the whole exchange can be read in this file.
 
-use crate::tools::Session;
+use crate::tools::{MOST_ABOUT, Session};
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Write};
 
 /// Protocol revisions this speaks, newest first. The tools part is the
 /// same in all of them.
 pub const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+/// Where in `initialize`'s `_meta` a client says what it is: an object of
+/// its own making, e.g. the model, its settings and the prompt it was
+/// given. It goes in the result as it came.
+pub const ABOUT: &str = "basidekick.com/agent";
 
 const INSTRUCTIONS: &str = "\
 This is the front end of one building's automation system. Start with station_status, then browse \
@@ -117,6 +122,15 @@ impl Server<'_> {
             && let Some(name) = params.pointer("/clientInfo/name").and_then(Value::as_str)
         {
             self.session.station.set_agent(name);
+        }
+        // a client may say what it is, for the result: whoever started the
+        // run saying so first is left standing
+        if self.session.about.is_none()
+            && let Some(about) = params.get("_meta").and_then(|m| m.get(ABOUT))
+            && about.is_object()
+            && about.to_string().len() <= MOST_ABOUT
+        {
+            self.session.about = Some(about.clone());
         }
         json!({
             "protocolVersion": version,

@@ -7,7 +7,7 @@ use bask_bench::names::Naming;
 use bask_bench::score::{Run, summary};
 use bask_bench::station::{May, Options, Outside, Range, Rules, Station, parse_stamp, stamp};
 use bask_bench::task::{BUILTIN, Plan, Wording};
-use bask_bench::tools::{Session, job_tools, tools};
+use bask_bench::tools::{MOST_ABOUT, Session, job_tools, tools};
 use bask_sim::What;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -50,6 +50,9 @@ Options for run:
                         out. The seed still picks the day, the hour and the unit
   --brief <wording>     complaint, work-order or structured (default work-order)
   --agent <name>        the name the agent's changes are kept under (default: the client's)
+  --about <file>        a JSON object saying what the agent is: the model, its settings, the
+                        prompt it was given. It goes in the result as it is (default: what
+                        the client says of itself when it connects, if it does)
   --out <file>          where the result goes (default bench-results/<task>-seed<n>.json, numbered
                         on if it's there already, so running again is another trial)
 
@@ -291,7 +294,7 @@ fn run(args: &[String]) -> Result<bool, String> {
     let which = subject(args, "run needs a task; `basidekick-bench list` shows them")?;
     let opts = Opts(options(
         &args[1..],
-        &["--seed", "--brief", "--agent", "--out", "--case"],
+        &["--seed", "--brief", "--agent", "--about", "--out", "--case"],
     )?);
     let seed = opts.whole("--seed", 1, u64::MAX)?;
     let wording = match opts.value("--brief") {
@@ -316,7 +319,21 @@ fn run(args: &[String]) -> Result<bool, String> {
         n => format!("{}-case{n}", plan.task.id),
     };
     let out = result_path(opts.value("--out"), &name, seed)?;
+    let about = match opts.value("--about") {
+        None => None,
+        Some(path) => {
+            let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+            let about: Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
+            if !about.is_object() || text.len() > MOST_ABOUT {
+                return Err(format!(
+                    "{path}: --about takes a JSON object of at most {MOST_ABOUT} bytes"
+                ));
+            }
+            Some(about)
+        }
+    };
     let mut run = Run::start(plan)?;
+    run.session.about = about;
     serve(&mut run.session, opts.value("--agent"))?;
     let card = run.score(true)?;
     let result = run.result(&card);

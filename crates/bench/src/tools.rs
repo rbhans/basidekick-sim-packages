@@ -40,7 +40,14 @@ pub struct Session {
     pub calls: Vec<Call>,
     /// The job the agent was given, when there is one.
     pub job: Option<Job>,
+    /// What the agent's client says of itself: the model, its settings and
+    /// the prompt it was given. Kept as it came and put in the result, for
+    /// whoever reads a score to see what was run. Nothing here is checked.
+    pub about: Option<Value>,
 }
+
+/// The most a client may say of itself, in bytes of JSON.
+pub const MOST_ABOUT: usize = 64_000;
 
 /// A job as the agent meets it: the brief, the limits and, once it's
 /// given, the answer. What the right answer is isn't here.
@@ -446,6 +453,7 @@ impl Session {
             station,
             calls: Vec::new(),
             job: None,
+            about: None,
         }
     }
 
@@ -454,6 +462,7 @@ impl Session {
             station,
             calls: Vec::new(),
             job: Some(job),
+            about: None,
         }
     }
 

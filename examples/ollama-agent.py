@@ -10,6 +10,9 @@ is given those tools and one line saying where it is. On a task, the run ends
 when it submits or its time is up. In the sandbox, it ends when the model
 stops calling tools, and what it said last is printed.
 
+It tells the tools' program what it is (the model, its settings, its
+prompts), and a task's result keeps that beside the score.
+
 --trials runs the same thing again from the start that many times. A task
 writes each run's result to its own file, and `basidekick-bench report` adds
 them up: how often a model gets a case right is what says whether it can be
@@ -43,6 +46,32 @@ def main():
     sys.exit(max(session(a, command, trial) for trial in range(1, max(a.trials, 1) + 1)))
 
 
+def about(a):
+    """What this client is, for the result: the model, its settings and
+    every word it says to the model that isn't a tool's."""
+    def ask(path, body=None):
+        try:
+            request = urllib.request.Request(a.host + path, json.dumps(body).encode() if body else None,
+                                             {"Content-Type": "application/json"})
+            with urllib.request.urlopen(request, timeout=30) as answer:
+                return json.load(answer)
+        except (OSError, ValueError):
+            return {}
+    shown = ask("/api/show", {"model": a.model})
+    details = shown.get("details") or {}
+    return {
+        "client": "examples/ollama-agent.py",
+        "model": a.model,
+        "parameters": details.get("parameter_size"),
+        "quantization": details.get("quantization_level"),
+        "served_by": "Ollama " + ask("/api/version").get("version", ""),
+        "thinking": a.think if a.think is not None else "the model's default",
+        "context_tokens": a.context,
+        "replies_allowed": a.turns,
+        "prompts": {"with a job": JOB, "in the sandbox": SANDBOX, "when it stops without answering": NUDGE},
+    }
+
+
 def session(a, command, trial):
     """One run from the start. Returns the exit code of the tools' program."""
     child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -59,7 +88,8 @@ def session(a, command, trial):
         return json.loads(line)
 
     rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                       "clientInfo": {"name": a.model, "version": "ollama"}})
+                       "clientInfo": {"name": a.model, "version": "ollama"},
+                       "_meta": {"basidekick.com/agent": about(a)}})
     listed = rpc("tools/list", {})["result"]["tools"]
     tools = [{"type": "function", "function": {
         "name": t["name"], "description": t["description"], "parameters": t["inputSchema"]}} for t in listed]

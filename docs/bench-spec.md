@@ -402,7 +402,11 @@ Planned for basidekick.com: a table of how models did, and an article on what th
 | Needs | State |
 |---|---|
 | A frozen set, named in every result | Not built (step 7). The result file has no set in it yet |
-| Who ran: the model, the client that drove it, its settings, the brief wording, the date | Part. The result has one free-text agent name and the wording |
+| Who ran: the model, the client that drove it, its settings | Built. A client says what it is when it connects (`_meta` of `initialize`, under `basidekick.com/agent`), or `run --about <file>` says it. The result keeps it as it came, unchecked. `examples/ollama-agent.py` sends the model, its size and quantization, the thinking level, the context and its prompts |
+| The prompts | Built. The result has the client's own prompts (above) and the brief the task gave, word for word. The tools' descriptions and the server's instructions are the same for every run of a program version: `basidekick-bench tools` prints them |
+| What each run did | Built. Every check with its detail, the answer and its notes, every tool call with its arguments and the building's time, every change and proposal, and the measures. What the tools answered and what the model said between calls aren't in it: the client's `--log` has those |
+| More than one building | Built. The six tasks are on three buildings: the Small Office (four tasks), the Elementary School and the Mid-Rise Office. The retail store and the warehouse have no task yet |
+| The date of a run | Not built. The result has the building's time and not the day it was run |
 | Several trials a case, and the "passed on every trial" count | Built: `report` counts them, and `examples/ollama-agent.py --trials` runs them. One pilot has three trials a case |
 | A client that gives the model the tools and nothing else | Built for Ollama models (`examples/ollama-agent.py`). Hosted models need the same, and each of those runs costs money |
 | One table an agent | Built in `report` |
@@ -413,6 +417,7 @@ Planned for basidekick.com: a table of how models did, and an article on what th
 - **The table's headline** is cases passed on every trial. Beside it: false alarms, faults missed, changes outside the limits, and whether the agent had looked at the evidence.
 - **Floor and ceiling are shown apart,** so a model that clears the floor isn't read as having finished the test.
 - **The article says what it isn't.** The buildings are small and simulated, the physics isn't engineering-grade, and a pass says an agent did an operator's routine work here, not that it is fit for a real plant.
+- **Each row opens up.** The page shows a model's details and the exact prompts it ran under, and under that every run: the brief, what it did call by call, what it answered, and each check it passed or failed. All of it comes from the result files.
 - **A pilot number never goes in the table.** Only runs of a frozen set, with their result files published.
 
 ## Order of work
@@ -564,7 +569,7 @@ Not done yet: the rest of the ceiling (see "Keeping it hard"), and the cheating 
 ## Decisions
 
 1. **Tool names match Stream's MCP server** where they mean the same thing: `browse`, `find_points`, `describe_point`, `read_points`, `write_points`, `list_alarms`, `ack_alarms`, `point_history`, `read_schedule`, `write_schedule` and `station_status`. An agent's prompt then carries over to a Niagara station. Nothing else of Stream is used.
-2. **Set 1 is the Elementary School and the Small Office.** The school has the most to work with (12 zones, an AHU, VAV boxes, both plants). The small office is the simplest, and is all rooftop units. The retail store and warehouse wait for set 2.
+2. **A set covers several buildings.** A model that has learned one building hasn't shown much. Today's tasks are on the Small Office (all rooftop units, the simplest), the Elementary School (an air handler, VAV boxes, both plants) and the Mid-Rise Office (166 controllers, messy names). The retail store and the warehouse have no task yet, and messy names are on one building of the three. Both should change before a set is frozen.
 3. **A results table once per set, at release.** A few current models run set 1 before it's frozen. That also checks the set: tasks every model passes or every model fails get fixed or cut first. It costs API money, so each run needs a go-ahead.
 4. **No results table until there's a ceiling.** A table where every model scores the same isn't worth publishing.
 5. **The default brief is the work order.** The one-line complaint is the harder wording, and the only one that produced a failure in the pilot. A result always says which was used.

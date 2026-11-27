@@ -468,7 +468,11 @@ fn a_run_writes_its_result_and_exits_by_whether_it_passed() {
             request(
                 1,
                 "initialize",
-                json!({"protocolVersion": "2025-06-18", "clientInfo": {"name": "ignored"}}),
+                json!({
+                    "protocolVersion": "2025-06-18",
+                    "clientInfo": {"name": "ignored"},
+                    "_meta": {"basidekick.com/agent": {"model": "none", "prompt": "Say nothing's wrong."}},
+                }),
             ),
             request(2, "tools/list", json!({})),
             tool(3, "task", json!({})),
@@ -491,6 +495,10 @@ fn a_run_writes_its_result_and_exits_by_whether_it_passed() {
     let result: Value = serde_json::from_str(&std::fs::read_to_string(&lazy).unwrap()).unwrap();
     assert_eq!(result["format"], 1);
     assert_eq!(result["agent"], "lazy");
+    // what the client said of itself, and what the task said to it, kept as they were
+    assert_eq!(result["agent_details"]["prompt"], "Say nothing's wrong.");
+    assert_eq!(result["job"], job["job"]);
+    assert_eq!(result["case"]["set_by"], "seed");
     assert_eq!(result["seed"], 4);
     assert_eq!(result["answer"]["finding"], "nothing-wrong");
     assert!(result["measures"]["left_alone"].is_object());
@@ -513,14 +521,20 @@ fn a_run_writes_its_result_and_exits_by_whether_it_passed() {
     );
     assert!(scorecard.contains("lazy.json"));
 
-    // an agent that never answers
+    // an agent that never answers, described by whoever started the run
     let silent = dir.join("silent.json");
+    let about = dir.join("about.json");
+    std::fs::write(&about, r#"{"model": "a stone"}"#).unwrap();
     let (out, _) = converse(
         &[
             "run",
             "tidy-up",
             "--seed",
             "4",
+            "--case",
+            "3",
+            "--about",
+            about.to_str().unwrap(),
             "--out",
             silent.to_str().unwrap(),
         ],
@@ -533,6 +547,8 @@ fn a_run_writes_its_result_and_exits_by_whether_it_passed() {
     assert_eq!(out.status.code(), Some(2));
     let result: Value = serde_json::from_str(&std::fs::read_to_string(&silent).unwrap()).unwrap();
     assert_eq!(result["ended_by"], "left");
+    assert_eq!(result["agent_details"], json!({"model": "a stone"}));
+    assert_eq!(result["case"]["number"], 3);
     assert_eq!(result["agent"], "silent");
     assert_eq!(result["passed"], false);
 
