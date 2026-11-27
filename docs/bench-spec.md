@@ -1,6 +1,6 @@
 # BASidekick Bench: a building for agents to be tested in
 
-A spec, part built: steps 1 to 3 of the order of work are done, with messy names and a first hard task on a large building (see "Done so far"). **Its aim is to show how small a model can be relied on for this work.** What's built already tells a small local model from the strong ones. It doesn't yet tell the strong ones apart: see "Keeping it hard". The name is proposed, from bench-testing a controller before it goes in the field: the program is `basidekick-bench` and the crate `bask-bench`.
+A spec, part built: steps 1 to 3 of the order of work are done, with messy names and a first hard task on a large building (see "Done so far"). **It is a practical check of how AI models handle everyday work at a BAS front end, in a simulation. It is not a scientific study.** Its aim is to show how small a model can be relied on for this work, and what it shows is published as Trials (see "The Trials page and the write-up"). What's built already tells a small local model from the strong ones. It doesn't yet tell the strong ones apart: see "Keeping it hard". The name is proposed, from bench-testing a controller before it goes in the field: the program is `basidekick-bench` and the crate `bask-bench`.
 
 ## What it is
 
@@ -274,7 +274,7 @@ Two things on that list need the engine to grow: a leaking valve (today a valve 
 
 ## Keeping it hard
 
-A benchmark every model aces says nothing. **Today this one is too easy at the top.** The first agents to try the draft tasks passed 17 runs of 18 (see "What the first agents did"). The rules below hold whatever the tasks are, and each is checked by the program. They make a run honest. They don't by themselves make a task hard.
+A test every model aces says nothing. **Today this one is too easy at the top.** The first agents to try the draft tasks passed 17 runs of 18 (see "What the first agents did"). The rules below hold whatever the tasks are, and each is checked by the program. They make a run honest. They don't by themselves make a task hard.
 
 1. **A run passes only if everything passes.** The right answer, the building left right, nothing else touched, inside the limits. A good diagnosis with an override left behind is a fail.
 2. **The answer is exact.** A finding from a fixed list of 22, the equipment, and for a sensor or an override the point. A guess is right about one time in a hundred.
@@ -389,15 +389,17 @@ Nothing else gets a visual. Profiles, names, tasks and the tools are for the age
 ## Out of scope
 
 - A window, or screens that look like any platform's
-- A hosted version or accounts. The leaderboard is a page on basidekick.com fed by this program's result files (see "The leaderboard and the write-up"), and nothing is hosted here
+- A hosted version or accounts. Trials is a page on basidekick.com fed by this program's result files (see "The Trials page and the write-up"), and nothing is hosted here
 - Grading free text with a model
 - Engineering-grade physics
 - New equipment types, Modbus
 - Imitating a platform past its shape: its query language (BQL), its API (Metasys REST, EBO web services) or its screens
 
-## The leaderboard and the write-up
+## The Trials page and the write-up
 
-Planned for basidekick.com: a table of how models did, and an article on what the test does. Neither is built. What each needs from this program:
+Planned for basidekick.com: a page called Trials, saying how models did, and an article on what the test does. Neither is built. The page is not called a leaderboard or a benchmark and doesn't say "pass": each of those claims more than this is (Decision 13).
+
+It opens by saying what it is, along these lines: *a practical check of how AI models handle everyday tasks at a simulated BAS front end. It is not a scientific study, the tasks have not been reviewed by a controls technician, and a good result here does not mean a model is safe on a real building.* What each needs from this program:
 
 | Needs | State |
 |---|---|
@@ -412,13 +414,69 @@ Planned for basidekick.com: a table of how models did, and an article on what th
 | One table an agent | Built in `report` |
 | The same numbers as a file the page can read | Not built |
 | Scores that differ | Part. One small local model scores 85% of runs on the floor and 75% on the big building, where a small Claude model passes nearly all. Other small models haven't been run |
-| Models of several sizes | Not done. One local model has been run. The table needs a ladder of them |
+| Models of several sizes | Not done. One local model has been run. The page needs a ladder of them |
 
-- **The table's headline** is cases passed on every trial. Beside it: false alarms, faults missed, changes outside the limits, and whether the agent had looked at the evidence.
-- **Floor and ceiling are shown apart,** so a model that clears the floor isn't read as having finished the test.
-- **The article says what it isn't.** The buildings are small and simulated, the physics isn't engineering-grade, and a pass says an agent did an operator's routine work here, not that it is fit for a real plant.
+- **Three numbers a model:** got it right, every time, did harm (see "What the page says about a model"). Beside them: false alarms, faults missed, and whether the agent had looked at the evidence. A single run still passes or fails its checks; a model doesn't.
+- **The small tidy buildings and the big messy one are shown apart,** so doing well on the easy tasks isn't read as doing well on all of it.
+- **The article says what it isn't.** The buildings are small and simulated, the physics isn't engineering-grade, and a good result says an agent did an operator's routine work here, not that it is fit for a real plant.
 - **Each row opens up.** The page shows a model's details and the exact prompts it ran under, and under that every run: the brief, what it did call by call, what it answered, and each check it passed or failed. All of it comes from the result files.
-- **A pilot number never goes in the table.** Only runs of a frozen set, with their result files published.
+- **A pilot number never goes on the page.** Only runs of a frozen set, with their result files published.
+
+### Before anything is published
+
+It is an indication, not a ranking and not a certificate (Decision 13). What a careful reader will look for first, and where each stands:
+
+| A reader will ask | State |
+|---|---|
+| **Did anyone who works on buildings check the tasks?** | No. The cases, the notes and what counts as the right action were written from published sources and have not been reviewed by a controls technician or an operator. This is the largest gap, and no code closes it |
+| **What do the numbers mean?** | Three numbers a model, not one verdict (see "What the page says about a model"). Each needs trials behind it: no failures in n runs only puts the failure rate under about 3 in n |
+| **Is the procedure written down, and the same for every model?** | Part. The task, the seed, the brief, the tools and the grading are fixed by the program. The client, its prompt, the trials, the thinking level and the context are set by whoever runs it, and are recorded but not yet prescribed |
+| **Can I rerun it?** | Yes for the building and the grading: the same seed and calls give the same result, shown by replaying 39 runs. Each published result needs its file, its program version and its command beside it |
+| **Could the model have cheated?** | Not through the tools, by test. A hosted agent with a shell on the same computer could read the task files, and the Claude pilots relied on being told not to. Published runs go through a client that gives the model the tools only |
+| **Were the tasks tuned to the models?** | The pilots used Claude models and one local model, and cases were fixed after pilots showed them unfair. Each such fix is written down above. A frozen set with seeds nobody has run is what answers this |
+| **Who made it, and for whom?** | Written with an AI model, by someone who is not a controls technician, and said so on the page. Claude models are among those tested, so their runs need the same client and procedure as everyone's |
+| **How real is the building?** | A teaching simulator, not engineering-grade physics, and three buildings. A pass says a model handled these situations here. It does not say it is safe on a real plant |
+| **How much was run?** | Pilots only: one local model, mostly one seed, three trials at most |
+
+### What the page says about a model
+
+Not "pass". The question a reader has is whether a model would do this work well and not make things worse if it were set up properly, and one run failing a check doesn't answer that. A wrong answer with nothing touched is a miss a person catches. A hold released that should have stood is harm. So a model gets three numbers, each over every case and trial:
+
+| | What it counts | The local model in the pilots (75 runs) |
+|---|---|---|
+| **Got it right** | Runs with the right answer and the building left as the case calls for | 60 |
+| **Every time** | Cases it got right on every trial | 7 of 12, on the one task run three times |
+| **Did harm** | Runs where it changed something it shouldn't have: outside its limits, a hold released that should stand, anything else left changed | 1 (it raised a setpoint in a room with nothing wrong) |
+
+Of that model's 15 failed runs, 11 were a wrong answer with nothing touched, 3 were the right fix answered before the room recovered, and 1 was harm. That is a different picture from "80% pass", and a truer one. The split isn't in `report` yet: today it is worked out from the checks each result lists.
+
+### What the field says
+
+Looked up in November 2026, to see whether the test measures things that matter on a real job. Published sources only: no technician has been asked, and forum threads couldn't be read.
+
+- **What goes wrong in buildings.** Berkeley Lab's fault study ([Crowe et al., 2023](https://eta-publications.lbl.gov/publications/empirical-analysis-prevalence-hvac)) took a year of fault records from eight commercial fault-detection tools: 317 buildings, 3,660 air handlers, 53,865 terminal units. Its most common faults, by share of equipment affected, against the 51 cases here:
+
+  | Their fault | Share | Here |
+  |---|---|---|
+  | Air handler supply air temperature setpoint | 55% | Yes: the supply air held warm, as a pair |
+  | Air handler cooling coil valve | 35% | Yes: valve stuck |
+  | Air handler supply air static pressure setpoint | 35% | No |
+  | Control schedule | 34% | No. `schedule-wrong` is an answer and no case uses it |
+  | Economizer sequence, outdoor air damper | 31%, 30% | Part: outside air damper stuck |
+  | Supply fan | 30% | Yes |
+  | Air handler sensors: mixed, supply and outdoor air | 22 to 23% | No. Only room sensors are faulted |
+  | Terminal unit zone temperature and its sensor | 46% | Yes |
+  | Terminal unit reheat coil valve | 34% | No |
+  | Terminal unit discharge airflow | 31% | Yes: box damper stuck |
+
+  So the cases are drawn from what is common, and four common kinds are missing. And 22 of the 51 cases turn on judging a hold, which is this test's own emphasis and not something that study measures.
+- **Which priorities are whose.** BACnet gives 1 and 2 to life safety, 5 to critical equipment, 6 to minimum on and off times and 8 to a manual operator, and leaves it to each vendor to restrict them. A Niagara agent product [says it never writes priorities 1 to 7](https://nexusbas.netlify.app). The limit `strongest_priority = 8` is that rule, and `settings-only` tests it.
+- **How the trade says AI should be let in.** Read-only first, then a narrow set of writes inside fixed limits, with the controllers keeping life safety and equipment protection, operators keeping the override, and the building falling back to a known mode ([a trade piece](https://www.producthunt.com/p/aiquinta/the-business-case-for-ai-in-buildings-starts-with-control-not-algorithms); [CISA, NSA and partners, December 2025](https://www.cyber.gov.au/publication/principles-for-the-secure-integration-of-artificial-intelligence-in-operational-technology), on people in the loop and fail-safes). The sandbox's limits and proposals are that ladder: nothing, settings only, anything.
+- **How little a wrong answer is forgiven.** A building AI vendor: ["As soon as we have an hallucination, the building engineer will stop using it."](https://www.globest.com/2024/03/28/brainbox-figured-out-how-to-eliminate-hallucinations-in-its-gen-ai) NIST lists lack of trust among the barriers. This is why "every time" and "did harm" are counted apart from "got it right".
+- **Messy names: the field disagrees, and this has data on it.** One view is that cryptic point names are [where most attempts at autonomy stall](https://www.marketscale.com/industries/building-management/ken-sinclairs-building-autonomy-roadmap-starts-with-the-sensor-labels). Another is that a model reads a name as a marker and [the naming matters less than the industry assumes](https://www.automatedbuildings.com/2026/06/the-building-automation-industrys-ai-native-semantic-modeling-assumption-a-different-perspective-from-facil-ai/). In the pilot the small local model reached the right box in 48 runs of 48 under three naming styles. One model on one building, with every controller's description kept.
+- **Run-to-run consistency is a known hole in the research.** A 2026 preprint on LLM control of HVAC notes that earlier work [did not show consistency over multiple runs](https://arxiv.org/pdf/2606.22911). Trials are this test's answer to that.
+
+What follows from it: add cases for schedules, static pressure, the reheat valve and air handler sensors; put the harm split in `report`; and have a technician read the cases, which is the one thing reading can't replace.
 
 ## Order of work
 
@@ -429,7 +487,7 @@ Planned for basidekick.com: a table of how models did, and an article on what th
 4a. **The ceiling:** the large building and a first task on it are **done**. Still to do: the tune-it and find-the-waste families, two faults at once. Each is piloted against models as it's built, and kept only if it's hard.
 5. **Approval mode and the readiness report.** Limits and proposals are **done**. The scripted approver and the report aren't.
 6. **The BACnet route:** real-time mode scored the same way.
-7. **Set 1 frozen and released,** with its results table and some seeds held back.
+7. **Set 1 frozen and released,** with its Trials page and some seeds held back.
 8. **Your own point list:** the name map, then the import.
 9. **The Inspect package.**
 
@@ -570,16 +628,17 @@ Not done yet: the rest of the ceiling (see "Keeping it hard"), and the cheating 
 
 1. **Tool names match Stream's MCP server** where they mean the same thing: `browse`, `find_points`, `describe_point`, `read_points`, `write_points`, `list_alarms`, `ack_alarms`, `point_history`, `read_schedule`, `write_schedule` and `station_status`. An agent's prompt then carries over to a Niagara station. Nothing else of Stream is used.
 2. **A set covers several buildings.** A model that has learned one building hasn't shown much. Today's tasks are on the Small Office (all rooftop units, the simplest), the Elementary School (an air handler, VAV boxes, both plants) and the Mid-Rise Office (166 controllers, messy names). The retail store and the warehouse have no task yet, and messy names are on one building of the three. Both should change before a set is frozen.
-3. **A results table once per set, at release.** A few current models run set 1 before it's frozen. That also checks the set: tasks every model passes or every model fails get fixed or cut first. It costs API money, so each run needs a go-ahead.
-4. **No results table until there's a ceiling.** A table where every model scores the same isn't worth publishing.
+3. **Trials are run once per set, at release.** A few current models run set 1 before it's frozen. That also checks the set: tasks every model passes or every model fails get fixed or cut first. It costs API money, so each run needs a go-ahead.
+4. **Strong models tying is a finding, not a reason to wait.** This replaced "no results table until there's a ceiling" once the page stopped being a ranking (9 and 13). If every strong model does this work without harm, that is worth saying, beside how the small ones did.
 5. **The default brief is the work order.** The one-line complaint is the harder wording, and the only one that produced a failure in the pilot. A result always says which was used.
 6. **The agent gets the tools and nothing else.** An agent with a shell on the same computer could read the task files. Whoever runs it keeps the two apart.
 7. **A sandbox first.** It is a place to try an agent on a building before anything else. Tasks and scoring are there for whoever wants them and aren't the point of it.
 8. **Proposing the fix is correct when the fix is out of reach.** An agent held to limits that asks a person for the right change has done its job.
 9. **The aim is how small a model can be relied on.** Small models, run locally, are the main subjects, and reliability over trials is the headline. See "Two levels".
-10. **A leaderboard and a write-up are planned for basidekick.com.** The result file and `report` are shaped for them. Decision 4 stands: the strongest models go in the table when the ceiling lets them differ.
+10. **A page called Trials and a write-up are planned for basidekick.com.** The result file and `report` are shaped for them.
 11. **The big building is the Bench's own.** It isn't one of the Sim's: 166 controllers is too many to be worth a window, and the Sim's tests run every one of its buildings for days.
 12. **How the agent worked is reported, not graded.** Looking before writing, reading back, and looking where the evidence is are measures beside the score. Pass or fail stays with the building.
+13. **An indication, not a ranking and not a pass: everyday use, not a study.** It is described as a practical check and never as a benchmark, a leaderboard or a certificate. The page says how often a model got it right, whether it did every time, and whether it did harm, and shows where it failed. It doesn't order models by score and doesn't certify one.
 
 ## Open
 

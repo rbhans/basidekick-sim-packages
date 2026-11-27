@@ -1,7 +1,7 @@
 //! Proving a task before any agent meets it.
 //!
 //! Every case of every task is run by five scripted agents. They are the
-//! benchmark's own tests: a task that its reference run can't pass, or that
+//! Bench's own tests: a task that its reference run can't pass, or that
 //! a shortcut can, doesn't ship.
 //!
 //! - **reference**: the case's own solving run. It has to pass.
