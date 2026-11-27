@@ -1,0 +1,2674 @@
+# Mid-Rise Office: six floors of offices, each on its own VAV air handler,
+# with one chiller and one boiler for the building. It is here for the
+# Bench: 166 controllers is more than anyone reads through one at a time.
+# A box is numbered by where it sits along its floor's duct, so its number
+# isn't its room's: the room is in the box's description.
+# Written by scripts/mid-rise-office.py, and kept as a file like any other
+# package.
+
+id = "mid-rise-office"
+name = "Mid-Rise Office"
+tagline = "Six floors · 6 AHUs with 144 VAVs · chiller + boiler"
+description = """
+A 120,000 sq ft office building on six floors. Each floor has its own VAV \
+air handler feeding 24 boxes: offices round the outside wall, open office, \
+conference rooms, a break room and the corridor in the core. One chiller \
+and one boiler serve all six air handlers and the boxes' reheat. The lobby \
+has a rooftop unit of its own."""
+icon = "building"
+area_sqft = 120000
+location = "Pittsburgh, PA"
+network = 2005
+site_instance = 5000
+
+[schedule]
+weekday = ["07:00", "18:00"]
+hvac_lead_min = 90
+profile = "office"
+
+[[zone]]
+id = "room-101"
+name = "Corner Office 101"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "east"
+
+[[zone]]
+id = "room-102"
+name = "Office 102"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-103"
+name = "Office 103"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-104"
+name = "Office 104"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-105"
+name = "Corner Office 105"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "west"
+
+[[zone]]
+id = "room-106"
+name = "Office 106"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "west"
+
+[[zone]]
+id = "room-107"
+name = "Office 107"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "west"
+
+[[zone]]
+id = "room-108"
+name = "Corner Office 108"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "south"
+
+[[zone]]
+id = "room-109"
+name = "Office 109"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-110"
+name = "Office 110"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-111"
+name = "Office 111"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-112"
+name = "Corner Office 112"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "east"
+
+[[zone]]
+id = "room-113"
+name = "Office 113"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "east"
+
+[[zone]]
+id = "room-114"
+name = "Office 114"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "east"
+
+[[zone]]
+id = "room-115"
+name = "Conference Room 115"
+area_sqft = 500
+people = 10
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-116"
+name = "Conference Room 116"
+area_sqft = 500
+people = 10
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-117"
+name = "Open Office 117"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-118"
+name = "Open Office 118"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-119"
+name = "Open Office 119"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-120"
+name = "Open Office 120"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-121"
+name = "Open Office 121"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-122"
+name = "Open Office 122"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-123"
+name = "Break Room 123"
+area_sqft = 500
+people = 6
+exposure = 0.05
+facing = "core"
+process_btuh = 2500
+
+[[zone]]
+id = "room-124"
+name = "Corridor 124"
+area_sqft = 1800
+people = 1
+exposure = 0.05
+facing = "core"
+plug_w_sqft = 0.1
+
+[[zone]]
+id = "room-201"
+name = "Corner Office 201"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "east"
+
+[[zone]]
+id = "room-202"
+name = "Office 202"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-203"
+name = "Office 203"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-204"
+name = "Office 204"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-205"
+name = "Corner Office 205"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "west"
+
+[[zone]]
+id = "room-206"
+name = "Office 206"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "west"
+
+[[zone]]
+id = "room-207"
+name = "Office 207"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "west"
+
+[[zone]]
+id = "room-208"
+name = "Corner Office 208"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "south"
+
+[[zone]]
+id = "room-209"
+name = "Office 209"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-210"
+name = "Office 210"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-211"
+name = "Office 211"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-212"
+name = "Corner Office 212"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "east"
+
+[[zone]]
+id = "room-213"
+name = "Office 213"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "east"
+
+[[zone]]
+id = "room-214"
+name = "Office 214"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "east"
+
+[[zone]]
+id = "room-215"
+name = "Conference Room 215"
+area_sqft = 500
+people = 10
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-216"
+name = "Conference Room 216"
+area_sqft = 500
+people = 10
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-217"
+name = "Open Office 217"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-218"
+name = "Open Office 218"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-219"
+name = "Open Office 219"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-220"
+name = "Open Office 220"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-221"
+name = "Open Office 221"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-222"
+name = "Open Office 222"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-223"
+name = "Break Room 223"
+area_sqft = 500
+people = 6
+exposure = 0.05
+facing = "core"
+process_btuh = 2500
+
+[[zone]]
+id = "room-224"
+name = "Corridor 224"
+area_sqft = 1800
+people = 1
+exposure = 0.05
+facing = "core"
+plug_w_sqft = 0.1
+
+[[zone]]
+id = "room-301"
+name = "Corner Office 301"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "east"
+
+[[zone]]
+id = "room-302"
+name = "Office 302"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-303"
+name = "Office 303"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-304"
+name = "Office 304"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-305"
+name = "Corner Office 305"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "west"
+
+[[zone]]
+id = "room-306"
+name = "Office 306"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "west"
+
+[[zone]]
+id = "room-307"
+name = "Office 307"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "west"
+
+[[zone]]
+id = "room-308"
+name = "Corner Office 308"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "south"
+
+[[zone]]
+id = "room-309"
+name = "Office 309"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-310"
+name = "Office 310"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-311"
+name = "Office 311"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-312"
+name = "Corner Office 312"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "east"
+
+[[zone]]
+id = "room-313"
+name = "Office 313"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "east"
+
+[[zone]]
+id = "room-314"
+name = "Office 314"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "east"
+
+[[zone]]
+id = "room-315"
+name = "Conference Room 315"
+area_sqft = 500
+people = 10
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-316"
+name = "Conference Room 316"
+area_sqft = 500
+people = 10
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-317"
+name = "Open Office 317"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-318"
+name = "Open Office 318"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-319"
+name = "Open Office 319"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-320"
+name = "Open Office 320"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-321"
+name = "Open Office 321"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-322"
+name = "Open Office 322"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-323"
+name = "Break Room 323"
+area_sqft = 500
+people = 6
+exposure = 0.05
+facing = "core"
+process_btuh = 2500
+
+[[zone]]
+id = "room-324"
+name = "Corridor 324"
+area_sqft = 1800
+people = 1
+exposure = 0.05
+facing = "core"
+plug_w_sqft = 0.1
+
+[[zone]]
+id = "room-401"
+name = "Corner Office 401"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "east"
+
+[[zone]]
+id = "room-402"
+name = "Office 402"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-403"
+name = "Office 403"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-404"
+name = "Office 404"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-405"
+name = "Corner Office 405"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "west"
+
+[[zone]]
+id = "room-406"
+name = "Office 406"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "west"
+
+[[zone]]
+id = "room-407"
+name = "Office 407"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "west"
+
+[[zone]]
+id = "room-408"
+name = "Corner Office 408"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "south"
+
+[[zone]]
+id = "room-409"
+name = "Office 409"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-410"
+name = "Office 410"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-411"
+name = "Office 411"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-412"
+name = "Corner Office 412"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "east"
+
+[[zone]]
+id = "room-413"
+name = "Office 413"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "east"
+
+[[zone]]
+id = "room-414"
+name = "Office 414"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "east"
+
+[[zone]]
+id = "room-415"
+name = "Conference Room 415"
+area_sqft = 500
+people = 10
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-416"
+name = "Conference Room 416"
+area_sqft = 500
+people = 10
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-417"
+name = "Open Office 417"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-418"
+name = "Open Office 418"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-419"
+name = "Open Office 419"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-420"
+name = "Open Office 420"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-421"
+name = "Open Office 421"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-422"
+name = "Open Office 422"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-423"
+name = "Break Room 423"
+area_sqft = 500
+people = 6
+exposure = 0.05
+facing = "core"
+process_btuh = 2500
+
+[[zone]]
+id = "room-424"
+name = "Corridor 424"
+area_sqft = 1800
+people = 1
+exposure = 0.05
+facing = "core"
+plug_w_sqft = 0.1
+
+[[zone]]
+id = "room-501"
+name = "Corner Office 501"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "east"
+
+[[zone]]
+id = "room-502"
+name = "Office 502"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-503"
+name = "Office 503"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-504"
+name = "Office 504"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "north"
+
+[[zone]]
+id = "room-505"
+name = "Corner Office 505"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "west"
+
+[[zone]]
+id = "room-506"
+name = "Office 506"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "west"
+
+[[zone]]
+id = "room-507"
+name = "Office 507"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "west"
+
+[[zone]]
+id = "room-508"
+name = "Corner Office 508"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "south"
+
+[[zone]]
+id = "room-509"
+name = "Office 509"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-510"
+name = "Office 510"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-511"
+name = "Office 511"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "south"
+
+[[zone]]
+id = "room-512"
+name = "Corner Office 512"
+area_sqft = 300
+people = 2
+exposure = 0.9
+facing = "east"
+
+[[zone]]
+id = "room-513"
+name = "Office 513"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "east"
+
+[[zone]]
+id = "room-514"
+name = "Office 514"
+area_sqft = 450
+people = 3
+exposure = 0.5
+facing = "east"
+
+[[zone]]
+id = "room-515"
+name = "Conference Room 515"
+area_sqft = 500
+people = 10
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-516"
+name = "Conference Room 516"
+area_sqft = 500
+people = 10
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-517"
+name = "Open Office 517"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-518"
+name = "Open Office 518"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-519"
+name = "Open Office 519"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-520"
+name = "Open Office 520"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-521"
+name = "Open Office 521"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-522"
+name = "Open Office 522"
+area_sqft = 2000
+people = 16
+exposure = 0.05
+facing = "core"
+
+[[zone]]
+id = "room-523"
+name = "Break Room 523"
+area_sqft = 500
+people = 6
+exposure = 0.05
+facing = "core"
+process_btuh = 2500
+
+[[zone]]
+id = "room-524"
+name = "Corridor 524"
+area_sqft = 1800
+people = 1
+exposure = 0.05
+facing = "core"
+plug_w_sqft = 0.1
+
+[[zone]]
+id = "room-601"
+name = "Corner Office 601"
+area_sqft = 300
+people = 2
+exposure = 1.05
+facing = "east"
+
+[[zone]]
+id = "room-602"
+name = "Office 602"
+area_sqft = 450
+people = 3
+exposure = 0.65
+facing = "north"
+
+[[zone]]
+id = "room-603"
+name = "Office 603"
+area_sqft = 450
+people = 3
+exposure = 0.65
+facing = "north"
+
+[[zone]]
+id = "room-604"
+name = "Office 604"
+area_sqft = 450
+people = 3
+exposure = 0.65
+facing = "north"
+
+[[zone]]
+id = "room-605"
+name = "Corner Office 605"
+area_sqft = 300
+people = 2
+exposure = 1.05
+facing = "west"
+
+[[zone]]
+id = "room-606"
+name = "Office 606"
+area_sqft = 450
+people = 3
+exposure = 0.65
+facing = "west"
+
+[[zone]]
+id = "room-607"
+name = "Office 607"
+area_sqft = 450
+people = 3
+exposure = 0.65
+facing = "west"
+
+[[zone]]
+id = "room-608"
+name = "Corner Office 608"
+area_sqft = 300
+people = 2
+exposure = 1.05
+facing = "south"
+
+[[zone]]
+id = "room-609"
+name = "Office 609"
+area_sqft = 450
+people = 3
+exposure = 0.65
+facing = "south"
+
+[[zone]]
+id = "room-610"
+name = "Office 610"
+area_sqft = 450
+people = 3
+exposure = 0.65
+facing = "south"
+
+[[zone]]
+id = "room-611"
+name = "Office 611"
+area_sqft = 450
+people = 3
+exposure = 0.65
+facing = "south"
+
+[[zone]]
+id = "room-612"
+name = "Corner Office 612"
+area_sqft = 300
+people = 2
+exposure = 1.05
+facing = "east"
+
+[[zone]]
+id = "room-613"
+name = "Office 613"
+area_sqft = 450
+people = 3
+exposure = 0.65
+facing = "east"
+
+[[zone]]
+id = "room-614"
+name = "Office 614"
+area_sqft = 450
+people = 3
+exposure = 0.65
+facing = "east"
+
+[[zone]]
+id = "room-615"
+name = "Conference Room 615"
+area_sqft = 500
+people = 10
+exposure = 0.2
+facing = "core"
+
+[[zone]]
+id = "room-616"
+name = "Conference Room 616"
+area_sqft = 500
+people = 10
+exposure = 0.2
+facing = "core"
+
+[[zone]]
+id = "room-617"
+name = "Open Office 617"
+area_sqft = 2000
+people = 16
+exposure = 0.2
+facing = "core"
+
+[[zone]]
+id = "room-618"
+name = "Open Office 618"
+area_sqft = 2000
+people = 16
+exposure = 0.2
+facing = "core"
+
+[[zone]]
+id = "room-619"
+name = "Open Office 619"
+area_sqft = 2000
+people = 16
+exposure = 0.2
+facing = "core"
+
+[[zone]]
+id = "room-620"
+name = "Open Office 620"
+area_sqft = 2000
+people = 16
+exposure = 0.2
+facing = "core"
+
+[[zone]]
+id = "room-621"
+name = "Open Office 621"
+area_sqft = 2000
+people = 16
+exposure = 0.2
+facing = "core"
+
+[[zone]]
+id = "room-622"
+name = "Open Office 622"
+area_sqft = 2000
+people = 16
+exposure = 0.2
+facing = "core"
+
+[[zone]]
+id = "room-623"
+name = "Break Room 623"
+area_sqft = 500
+people = 6
+exposure = 0.2
+facing = "core"
+process_btuh = 2500
+
+[[zone]]
+id = "room-624"
+name = "Corridor 624"
+area_sqft = 1800
+people = 1
+exposure = 0.2
+facing = "core"
+plug_w_sqft = 0.1
+
+[[zone]]
+id = "lobby"
+name = "Lobby"
+area_sqft = 2400
+height_ft = 18
+people = 8
+exposure = 0.7
+facing = "south"
+door_cfm = 600
+
+[[equipment]]
+type = "chiller_plant"
+id = "CH-1"
+description = "Air-cooled chiller and chilled water pump"
+tons = 600
+
+[[equipment]]
+type = "boiler_plant"
+id = "B-1"
+description = "Condensing boilers and hot water pump"
+mbh = 9000
+
+[[equipment]]
+type = "ahu"
+id = "AHU-1"
+description = "Air handler, floor 1"
+supply_cfm = 20000
+cooling = "chw"
+heating = "hw"
+chw_plant = "CH-1"
+hw_plant = "B-1"
+min_oa_pct = 20
+
+[[equipment]]
+type = "ahu"
+id = "AHU-2"
+description = "Air handler, floor 2"
+supply_cfm = 20000
+cooling = "chw"
+heating = "hw"
+chw_plant = "CH-1"
+hw_plant = "B-1"
+min_oa_pct = 20
+
+[[equipment]]
+type = "ahu"
+id = "AHU-3"
+description = "Air handler, floor 3"
+supply_cfm = 20000
+cooling = "chw"
+heating = "hw"
+chw_plant = "CH-1"
+hw_plant = "B-1"
+min_oa_pct = 20
+
+[[equipment]]
+type = "ahu"
+id = "AHU-4"
+description = "Air handler, floor 4"
+supply_cfm = 20000
+cooling = "chw"
+heating = "hw"
+chw_plant = "CH-1"
+hw_plant = "B-1"
+min_oa_pct = 20
+
+[[equipment]]
+type = "ahu"
+id = "AHU-5"
+description = "Air handler, floor 5"
+supply_cfm = 20000
+cooling = "chw"
+heating = "hw"
+chw_plant = "CH-1"
+hw_plant = "B-1"
+min_oa_pct = 20
+
+[[equipment]]
+type = "ahu"
+id = "AHU-6"
+description = "Air handler, floor 6"
+supply_cfm = 20000
+cooling = "chw"
+heating = "hw"
+chw_plant = "CH-1"
+hw_plant = "B-1"
+min_oa_pct = 20
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-01"
+description = "VAV box, Office 111"
+ahu = "AHU-1"
+zone = "room-111"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-02"
+description = "VAV box, Office 113"
+ahu = "AHU-1"
+zone = "room-113"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-03"
+description = "VAV box, Open Office 122"
+ahu = "AHU-1"
+zone = "room-122"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-04"
+description = "VAV box, Open Office 120"
+ahu = "AHU-1"
+zone = "room-120"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-05"
+description = "VAV box, Corridor 124"
+ahu = "AHU-1"
+zone = "room-124"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-06"
+description = "VAV box, Office 107"
+ahu = "AHU-1"
+zone = "room-107"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-07"
+description = "VAV box, Office 110"
+ahu = "AHU-1"
+zone = "room-110"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-08"
+description = "VAV box, Corner Office 112"
+ahu = "AHU-1"
+zone = "room-112"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-09"
+description = "VAV box, Open Office 121"
+ahu = "AHU-1"
+zone = "room-121"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-10"
+description = "VAV box, Office 109"
+ahu = "AHU-1"
+zone = "room-109"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-11"
+description = "VAV box, Corner Office 108"
+ahu = "AHU-1"
+zone = "room-108"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-12"
+description = "VAV box, Office 102"
+ahu = "AHU-1"
+zone = "room-102"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-13"
+description = "VAV box, Conference Room 116"
+ahu = "AHU-1"
+zone = "room-116"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-14"
+description = "VAV box, Office 106"
+ahu = "AHU-1"
+zone = "room-106"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-15"
+description = "VAV box, Open Office 118"
+ahu = "AHU-1"
+zone = "room-118"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-16"
+description = "VAV box, Open Office 119"
+ahu = "AHU-1"
+zone = "room-119"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-17"
+description = "VAV box, Conference Room 115"
+ahu = "AHU-1"
+zone = "room-115"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-18"
+description = "VAV box, Office 104"
+ahu = "AHU-1"
+zone = "room-104"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-19"
+description = "VAV box, Break Room 123"
+ahu = "AHU-1"
+zone = "room-123"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-20"
+description = "VAV box, Office 114"
+ahu = "AHU-1"
+zone = "room-114"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-21"
+description = "VAV box, Corner Office 101"
+ahu = "AHU-1"
+zone = "room-101"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-22"
+description = "VAV box, Corner Office 105"
+ahu = "AHU-1"
+zone = "room-105"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-23"
+description = "VAV box, Open Office 117"
+ahu = "AHU-1"
+zone = "room-117"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-1-24"
+description = "VAV box, Office 103"
+ahu = "AHU-1"
+zone = "room-103"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-01"
+description = "VAV box, Office 203"
+ahu = "AHU-2"
+zone = "room-203"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-02"
+description = "VAV box, Corridor 224"
+ahu = "AHU-2"
+zone = "room-224"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-03"
+description = "VAV box, Break Room 223"
+ahu = "AHU-2"
+zone = "room-223"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-04"
+description = "VAV box, Office 206"
+ahu = "AHU-2"
+zone = "room-206"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-05"
+description = "VAV box, Office 207"
+ahu = "AHU-2"
+zone = "room-207"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-06"
+description = "VAV box, Open Office 220"
+ahu = "AHU-2"
+zone = "room-220"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-07"
+description = "VAV box, Open Office 217"
+ahu = "AHU-2"
+zone = "room-217"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-08"
+description = "VAV box, Office 202"
+ahu = "AHU-2"
+zone = "room-202"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-09"
+description = "VAV box, Open Office 218"
+ahu = "AHU-2"
+zone = "room-218"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-10"
+description = "VAV box, Open Office 219"
+ahu = "AHU-2"
+zone = "room-219"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-11"
+description = "VAV box, Office 214"
+ahu = "AHU-2"
+zone = "room-214"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-12"
+description = "VAV box, Open Office 221"
+ahu = "AHU-2"
+zone = "room-221"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-13"
+description = "VAV box, Office 204"
+ahu = "AHU-2"
+zone = "room-204"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-14"
+description = "VAV box, Office 211"
+ahu = "AHU-2"
+zone = "room-211"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-15"
+description = "VAV box, Corner Office 205"
+ahu = "AHU-2"
+zone = "room-205"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-16"
+description = "VAV box, Corner Office 201"
+ahu = "AHU-2"
+zone = "room-201"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-17"
+description = "VAV box, Corner Office 212"
+ahu = "AHU-2"
+zone = "room-212"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-18"
+description = "VAV box, Office 209"
+ahu = "AHU-2"
+zone = "room-209"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-19"
+description = "VAV box, Conference Room 215"
+ahu = "AHU-2"
+zone = "room-215"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-20"
+description = "VAV box, Corner Office 208"
+ahu = "AHU-2"
+zone = "room-208"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-21"
+description = "VAV box, Office 210"
+ahu = "AHU-2"
+zone = "room-210"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-22"
+description = "VAV box, Office 213"
+ahu = "AHU-2"
+zone = "room-213"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-23"
+description = "VAV box, Open Office 222"
+ahu = "AHU-2"
+zone = "room-222"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-2-24"
+description = "VAV box, Conference Room 216"
+ahu = "AHU-2"
+zone = "room-216"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-01"
+description = "VAV box, Open Office 317"
+ahu = "AHU-3"
+zone = "room-317"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-02"
+description = "VAV box, Corner Office 305"
+ahu = "AHU-3"
+zone = "room-305"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-03"
+description = "VAV box, Open Office 318"
+ahu = "AHU-3"
+zone = "room-318"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-04"
+description = "VAV box, Office 313"
+ahu = "AHU-3"
+zone = "room-313"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-05"
+description = "VAV box, Open Office 321"
+ahu = "AHU-3"
+zone = "room-321"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-06"
+description = "VAV box, Office 306"
+ahu = "AHU-3"
+zone = "room-306"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-07"
+description = "VAV box, Corner Office 301"
+ahu = "AHU-3"
+zone = "room-301"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-08"
+description = "VAV box, Corridor 324"
+ahu = "AHU-3"
+zone = "room-324"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-09"
+description = "VAV box, Office 314"
+ahu = "AHU-3"
+zone = "room-314"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-10"
+description = "VAV box, Office 309"
+ahu = "AHU-3"
+zone = "room-309"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-11"
+description = "VAV box, Corner Office 308"
+ahu = "AHU-3"
+zone = "room-308"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-12"
+description = "VAV box, Open Office 320"
+ahu = "AHU-3"
+zone = "room-320"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-13"
+description = "VAV box, Corner Office 312"
+ahu = "AHU-3"
+zone = "room-312"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-14"
+description = "VAV box, Office 310"
+ahu = "AHU-3"
+zone = "room-310"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-15"
+description = "VAV box, Office 304"
+ahu = "AHU-3"
+zone = "room-304"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-16"
+description = "VAV box, Open Office 319"
+ahu = "AHU-3"
+zone = "room-319"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-17"
+description = "VAV box, Office 302"
+ahu = "AHU-3"
+zone = "room-302"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-18"
+description = "VAV box, Open Office 322"
+ahu = "AHU-3"
+zone = "room-322"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-19"
+description = "VAV box, Break Room 323"
+ahu = "AHU-3"
+zone = "room-323"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-20"
+description = "VAV box, Office 307"
+ahu = "AHU-3"
+zone = "room-307"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-21"
+description = "VAV box, Conference Room 315"
+ahu = "AHU-3"
+zone = "room-315"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-22"
+description = "VAV box, Office 303"
+ahu = "AHU-3"
+zone = "room-303"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-23"
+description = "VAV box, Conference Room 316"
+ahu = "AHU-3"
+zone = "room-316"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-3-24"
+description = "VAV box, Office 311"
+ahu = "AHU-3"
+zone = "room-311"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-01"
+description = "VAV box, Conference Room 416"
+ahu = "AHU-4"
+zone = "room-416"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-02"
+description = "VAV box, Office 406"
+ahu = "AHU-4"
+zone = "room-406"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-03"
+description = "VAV box, Open Office 418"
+ahu = "AHU-4"
+zone = "room-418"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-04"
+description = "VAV box, Open Office 422"
+ahu = "AHU-4"
+zone = "room-422"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-05"
+description = "VAV box, Open Office 419"
+ahu = "AHU-4"
+zone = "room-419"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-06"
+description = "VAV box, Corner Office 408"
+ahu = "AHU-4"
+zone = "room-408"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-07"
+description = "VAV box, Conference Room 415"
+ahu = "AHU-4"
+zone = "room-415"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-08"
+description = "VAV box, Corridor 424"
+ahu = "AHU-4"
+zone = "room-424"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-09"
+description = "VAV box, Office 414"
+ahu = "AHU-4"
+zone = "room-414"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-10"
+description = "VAV box, Break Room 423"
+ahu = "AHU-4"
+zone = "room-423"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-11"
+description = "VAV box, Office 402"
+ahu = "AHU-4"
+zone = "room-402"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-12"
+description = "VAV box, Corner Office 405"
+ahu = "AHU-4"
+zone = "room-405"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-13"
+description = "VAV box, Open Office 421"
+ahu = "AHU-4"
+zone = "room-421"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-14"
+description = "VAV box, Office 410"
+ahu = "AHU-4"
+zone = "room-410"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-15"
+description = "VAV box, Office 404"
+ahu = "AHU-4"
+zone = "room-404"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-16"
+description = "VAV box, Open Office 420"
+ahu = "AHU-4"
+zone = "room-420"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-17"
+description = "VAV box, Office 407"
+ahu = "AHU-4"
+zone = "room-407"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-18"
+description = "VAV box, Open Office 417"
+ahu = "AHU-4"
+zone = "room-417"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-19"
+description = "VAV box, Office 413"
+ahu = "AHU-4"
+zone = "room-413"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-20"
+description = "VAV box, Corner Office 412"
+ahu = "AHU-4"
+zone = "room-412"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-21"
+description = "VAV box, Office 403"
+ahu = "AHU-4"
+zone = "room-403"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-22"
+description = "VAV box, Office 411"
+ahu = "AHU-4"
+zone = "room-411"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-23"
+description = "VAV box, Office 409"
+ahu = "AHU-4"
+zone = "room-409"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-4-24"
+description = "VAV box, Corner Office 401"
+ahu = "AHU-4"
+zone = "room-401"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-01"
+description = "VAV box, Open Office 519"
+ahu = "AHU-5"
+zone = "room-519"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-02"
+description = "VAV box, Conference Room 516"
+ahu = "AHU-5"
+zone = "room-516"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-03"
+description = "VAV box, Office 514"
+ahu = "AHU-5"
+zone = "room-514"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-04"
+description = "VAV box, Office 510"
+ahu = "AHU-5"
+zone = "room-510"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-05"
+description = "VAV box, Office 507"
+ahu = "AHU-5"
+zone = "room-507"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-06"
+description = "VAV box, Corner Office 512"
+ahu = "AHU-5"
+zone = "room-512"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-07"
+description = "VAV box, Office 509"
+ahu = "AHU-5"
+zone = "room-509"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-08"
+description = "VAV box, Open Office 517"
+ahu = "AHU-5"
+zone = "room-517"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-09"
+description = "VAV box, Break Room 523"
+ahu = "AHU-5"
+zone = "room-523"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-10"
+description = "VAV box, Office 503"
+ahu = "AHU-5"
+zone = "room-503"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-11"
+description = "VAV box, Office 506"
+ahu = "AHU-5"
+zone = "room-506"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-12"
+description = "VAV box, Open Office 522"
+ahu = "AHU-5"
+zone = "room-522"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-13"
+description = "VAV box, Corner Office 508"
+ahu = "AHU-5"
+zone = "room-508"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-14"
+description = "VAV box, Office 502"
+ahu = "AHU-5"
+zone = "room-502"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-15"
+description = "VAV box, Open Office 518"
+ahu = "AHU-5"
+zone = "room-518"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-16"
+description = "VAV box, Office 513"
+ahu = "AHU-5"
+zone = "room-513"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-17"
+description = "VAV box, Open Office 520"
+ahu = "AHU-5"
+zone = "room-520"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-18"
+description = "VAV box, Conference Room 515"
+ahu = "AHU-5"
+zone = "room-515"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-19"
+description = "VAV box, Corner Office 505"
+ahu = "AHU-5"
+zone = "room-505"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-20"
+description = "VAV box, Corridor 524"
+ahu = "AHU-5"
+zone = "room-524"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-21"
+description = "VAV box, Open Office 521"
+ahu = "AHU-5"
+zone = "room-521"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-22"
+description = "VAV box, Office 504"
+ahu = "AHU-5"
+zone = "room-504"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-23"
+description = "VAV box, Corner Office 501"
+ahu = "AHU-5"
+zone = "room-501"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-5-24"
+description = "VAV box, Office 511"
+ahu = "AHU-5"
+zone = "room-511"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-01"
+description = "VAV box, Open Office 619"
+ahu = "AHU-6"
+zone = "room-619"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-02"
+description = "VAV box, Open Office 620"
+ahu = "AHU-6"
+zone = "room-620"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-03"
+description = "VAV box, Break Room 623"
+ahu = "AHU-6"
+zone = "room-623"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-04"
+description = "VAV box, Office 610"
+ahu = "AHU-6"
+zone = "room-610"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-05"
+description = "VAV box, Open Office 618"
+ahu = "AHU-6"
+zone = "room-618"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-06"
+description = "VAV box, Conference Room 615"
+ahu = "AHU-6"
+zone = "room-615"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-07"
+description = "VAV box, Office 609"
+ahu = "AHU-6"
+zone = "room-609"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-08"
+description = "VAV box, Office 611"
+ahu = "AHU-6"
+zone = "room-611"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-09"
+description = "VAV box, Open Office 621"
+ahu = "AHU-6"
+zone = "room-621"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-10"
+description = "VAV box, Office 603"
+ahu = "AHU-6"
+zone = "room-603"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-11"
+description = "VAV box, Office 607"
+ahu = "AHU-6"
+zone = "room-607"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-12"
+description = "VAV box, Conference Room 616"
+ahu = "AHU-6"
+zone = "room-616"
+max_cfm = 700
+min_cfm = 175
+co2 = true
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-13"
+description = "VAV box, Office 614"
+ahu = "AHU-6"
+zone = "room-614"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-14"
+description = "VAV box, Office 602"
+ahu = "AHU-6"
+zone = "room-602"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-15"
+description = "VAV box, Corner Office 605"
+ahu = "AHU-6"
+zone = "room-605"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-16"
+description = "VAV box, Open Office 622"
+ahu = "AHU-6"
+zone = "room-622"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-17"
+description = "VAV box, Office 606"
+ahu = "AHU-6"
+zone = "room-606"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-18"
+description = "VAV box, Corner Office 612"
+ahu = "AHU-6"
+zone = "room-612"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-19"
+description = "VAV box, Corridor 624"
+ahu = "AHU-6"
+zone = "room-624"
+max_cfm = 900
+min_cfm = 270
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-20"
+description = "VAV box, Corner Office 608"
+ahu = "AHU-6"
+zone = "room-608"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-21"
+description = "VAV box, Corner Office 601"
+ahu = "AHU-6"
+zone = "room-601"
+max_cfm = 450
+min_cfm = 135
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-22"
+description = "VAV box, Open Office 617"
+ahu = "AHU-6"
+zone = "room-617"
+max_cfm = 1800
+min_cfm = 540
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-23"
+description = "VAV box, Office 604"
+ahu = "AHU-6"
+zone = "room-604"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "vav"
+id = "VAV-6-24"
+description = "VAV box, Office 613"
+ahu = "AHU-6"
+zone = "room-613"
+max_cfm = 500
+min_cfm = 150
+
+[[equipment]]
+type = "rtu"
+id = "RTU-LBY"
+description = "Rooftop unit, lobby"
+zone = "lobby"
+supply_cfm = 3000
+cool_tons = 7.5
+heat_mbh = 150
+min_oa_pct = 20
+
+[[equipment]]
+type = "exhaust_fan"
+id = "EF-1"
+description = "Restroom exhaust fan, floor 1"
+cfm = 1200
+
+[[equipment]]
+type = "exhaust_fan"
+id = "EF-2"
+description = "Restroom exhaust fan, floor 2"
+cfm = 1200
+
+[[equipment]]
+type = "exhaust_fan"
+id = "EF-3"
+description = "Restroom exhaust fan, floor 3"
+cfm = 1200
+
+[[equipment]]
+type = "exhaust_fan"
+id = "EF-4"
+description = "Restroom exhaust fan, floor 4"
+cfm = 1200
+
+[[equipment]]
+type = "exhaust_fan"
+id = "EF-5"
+description = "Restroom exhaust fan, floor 5"
+cfm = 1200
+
+[[equipment]]
+type = "exhaust_fan"
+id = "EF-6"
+description = "Restroom exhaust fan, floor 6"
+cfm = 1200
+
+[[equipment]]
+type = "lighting"
+id = "LTG-1"
+description = "Lighting relay panel, floor 1"
+zones = ["room-101", "room-102", "room-103", "room-104", "room-105", "room-106", "room-107", "room-108", "room-109", "room-110", "room-111", "room-112", "room-113", "room-114", "room-115", "room-116", "room-117", "room-118", "room-119", "room-120", "room-121", "room-122", "room-123", "room-124", "lobby"]
+
+[[equipment]]
+type = "lighting"
+id = "LTG-2"
+description = "Lighting relay panel, floor 2"
+zones = ["room-201", "room-202", "room-203", "room-204", "room-205", "room-206", "room-207", "room-208", "room-209", "room-210", "room-211", "room-212", "room-213", "room-214", "room-215", "room-216", "room-217", "room-218", "room-219", "room-220", "room-221", "room-222", "room-223", "room-224"]
+
+[[equipment]]
+type = "lighting"
+id = "LTG-3"
+description = "Lighting relay panel, floor 3"
+zones = ["room-301", "room-302", "room-303", "room-304", "room-305", "room-306", "room-307", "room-308", "room-309", "room-310", "room-311", "room-312", "room-313", "room-314", "room-315", "room-316", "room-317", "room-318", "room-319", "room-320", "room-321", "room-322", "room-323", "room-324"]
+
+[[equipment]]
+type = "lighting"
+id = "LTG-4"
+description = "Lighting relay panel, floor 4"
+zones = ["room-401", "room-402", "room-403", "room-404", "room-405", "room-406", "room-407", "room-408", "room-409", "room-410", "room-411", "room-412", "room-413", "room-414", "room-415", "room-416", "room-417", "room-418", "room-419", "room-420", "room-421", "room-422", "room-423", "room-424"]
+
+[[equipment]]
+type = "lighting"
+id = "LTG-5"
+description = "Lighting relay panel, floor 5"
+zones = ["room-501", "room-502", "room-503", "room-504", "room-505", "room-506", "room-507", "room-508", "room-509", "room-510", "room-511", "room-512", "room-513", "room-514", "room-515", "room-516", "room-517", "room-518", "room-519", "room-520", "room-521", "room-522", "room-523", "room-524"]
+
+[[equipment]]
+type = "lighting"
+id = "LTG-6"
+description = "Lighting relay panel, floor 6"
+zones = ["room-601", "room-602", "room-603", "room-604", "room-605", "room-606", "room-607", "room-608", "room-609", "room-610", "room-611", "room-612", "room-613", "room-614", "room-615", "room-616", "room-617", "room-618", "room-619", "room-620", "room-621", "room-622", "room-623", "room-624"]
+
+[[equipment]]
+type = "meter"
+id = "EM-1"
+description = "Main electric meter"

@@ -14,6 +14,7 @@
 //! A [`Plan`] is one task at one seed: what was picked, and how to build
 //! that building up to the moment the agent takes the seat.
 
+use crate::names::Naming;
 use crate::station::{May, Outside, Range, Rules, Station};
 use bask_sim::Package;
 use bask_sim::package::EquipDef;
@@ -56,12 +57,12 @@ pub const FINDINGS: &[Finding] = &[
     finding(
         "cooling-failed",
         Names::Equipment,
-        "A unit or plant is called on to cool and gives none.",
+        "The cooling machine itself is called on and gives none: a unit's compressors, or a chiller.",
     ),
     finding(
         "heating-failed",
         Names::Equipment,
-        "A unit or plant is called on to heat and gives none.",
+        "The heating machine itself is called on and gives none: a unit's burners or heat stages, or a boiler.",
     ),
     finding(
         "outside-air-damper-stuck",
@@ -71,7 +72,7 @@ pub const FINDINGS: &[Finding] = &[
     finding(
         "valve-stuck",
         Names::Equipment,
-        "A heating or cooling valve isn't following its command.",
+        "A heating or cooling valve isn't following its command: the plant is delivering water and the coil does nothing with it, or the coil keeps working with its valve commanded shut.",
     ),
     finding(
         "box-damper-stuck",
@@ -184,6 +185,10 @@ pub struct Task {
     /// Tighter limits than `may_change`.
     #[serde(default)]
     pub limits: Limits,
+    /// How the building's points are named to the agent: `tidy` (the
+    /// Sim's names) or `messy` (as its installers left them).
+    #[serde(default)]
+    pub names: Naming,
     pub when: When,
     /// Named choices the seed makes, each usable as `{name}`.
     #[serde(default)]
@@ -545,6 +550,11 @@ pub struct Plan {
     pub handover: NaiveDateTime,
     /// What was picked, by name.
     pub picked: BTreeMap<String, String>,
+    /// How the points are named to the agent: the task's choice, unless
+    /// whoever checks the task sets it tidy to work in the task's own names.
+    pub names: Naming,
+    /// Whether the case was set by hand and not rolled by the seed.
+    pub by_hand: bool,
     package: Package,
 }
 
@@ -692,6 +702,8 @@ impl Plan {
             ));
         }
         Ok(Plan {
+            names: task.names,
+            by_hand: case != rolled,
             task,
             seed,
             wording,
@@ -792,6 +804,7 @@ impl Plan {
             ranges: self.task.limits.ranges.clone(),
             outside: self.task.outside,
         });
+        station.show_names(self.names, self.seed)?;
         Ok(station)
     }
 
@@ -914,6 +927,7 @@ pub const BUILTIN: &[&str] = &[
     include_str!("../../../tasks/tidy-up.toml"),
     include_str!("../../../tasks/warm-classroom.toml"),
     include_str!("../../../tasks/settings-only.toml"),
+    include_str!("../../../tasks/warm-office.toml"),
 ];
 
 /// A built-in task's source by its id, or a task file's by its path.

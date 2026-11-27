@@ -2,12 +2,20 @@
 //! that a seed always makes the same building, and that the grader passes
 //! what's right and fails each way of getting it wrong.
 
-use bask_bench::check::{Script, check_set, check_tasks};
+use bask_bench::check::{Row, Script, check_set, check_tasks};
 use bask_bench::score::{Run, summary};
 use bask_bench::task::{BUILTIN, FINDINGS, Plan, Wording, source};
 use bask_bench::tools::Over;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+/// Every case of every built-in task checked at seeds 1 and 2, worked out
+/// once for the tests that read it: it is most of this file's running time.
+fn checked() -> &'static [Row] {
+    static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
+    ROWS.get_or_init(|| check_tasks(BUILTIN, &[1, 2]).unwrap())
+}
 
 fn task(id: &str) -> String {
     source(id).unwrap()
@@ -73,9 +81,9 @@ fn right_answer(run: &Run) -> Value {
 /// tier 1, its evidence shows, and no other case's shows beside it.
 #[test]
 fn every_case_of_every_task_can_be_solved_and_no_shortcut_passes() {
-    let rows = check_tasks(BUILTIN, &[1, 2]).unwrap();
+    let rows = checked();
     assert!(rows.len() >= 2 * 30, "{} rows", rows.len());
-    for row in &rows {
+    for row in rows {
         assert!(
             row.problems.is_empty(),
             "{} case {} seed {}: {:?}",
@@ -95,7 +103,7 @@ fn every_case_of_every_task_can_be_solved_and_no_shortcut_passes() {
 /// them gets near half, and doing nothing gets none.
 #[test]
 fn the_shortcuts_score_low_across_the_set() {
-    let rows = check_tasks(BUILTIN, &[1]).unwrap();
+    let rows: Vec<&Row> = checked().iter().filter(|r| r.seed == 1).collect();
     let mut tasks: BTreeMap<&str, f64> = BTreeMap::new();
     for row in &rows {
         *tasks.entry(row.task.as_str()).or_default() += row.weight;
@@ -259,6 +267,11 @@ fn the_reference_run_passes_and_the_result_says_everything_about_it() {
     assert_eq!(m["points_written"], 1);
     assert_eq!(m["looked_at_before_writing"], 1);
     assert_eq!(m["read_back_after_writing"], 1);
+    // the evidence is in three places: the room's temperature, the held
+    // setpoint and the change log. It read two and never the room, which
+    // is counted and isn't held against a right answer
+    assert_eq!(m["places_the_evidence_is"], 3);
+    assert_eq!(m["of_those_looked_at"], 2);
     // releasing a setpoint held at 80 costs power: the measures say so
     // beside the same two hours with nobody touching it
     assert!(m["with_the_agent"]["kwh"].as_f64() > m["left_alone"]["kwh"].as_f64());
@@ -268,7 +281,9 @@ fn the_reference_run_passes_and_the_result_says_everything_about_it() {
     );
     let text = summary(&result);
     assert!(
-        text.contains("PASSED") && text.contains("it was: override-left-on"),
+        text.contains("PASSED")
+            && text.contains("it was: override-left-on")
+            && text.contains("looked at 2 of the 3 places the evidence is"),
         "{text}"
     );
 }
@@ -1138,4 +1153,246 @@ fn a_run_cant_be_set_to_end_after_the_building_has_closed() {
     let src = task("settings-only").replace("only = [\"{unit}\"]", "only = [\"RTU-9\"]");
     let said = Plan::new(&src, 1, Wording::default()).err().unwrap();
     assert!(said.contains("which the building doesn't have"), "{said}");
+}
+
+/// A step of a task's own script, with every id in it turned into the one
+/// the seat shows.
+fn as_shown(run: &Run, v: &Value) -> Value {
+    match v {
+        Value::String(text) => json!(
+            run.session
+                .station
+                .as_shown(text)
+                .unwrap_or_else(|| text.clone())
+        ),
+        Value::Array(items) => items.iter().map(|x| as_shown(run, x)).collect(),
+        Value::Object(fields) => fields
+            .iter()
+            .map(|(k, x)| (k.clone(), as_shown(run, x)))
+            .collect::<serde_json::Map<_, _>>()
+            .into(),
+        other => other.clone(),
+    }
+}
+
+/// The big building is named three ways across its floors, and nothing is
+/// lost by it: every point still has one id that leads back to it, and
+/// the grader still knows each by the Sim's own name.
+#[test]
+fn messy_names_change_what_points_are_called_and_nothing_else() {
+    let src = task("warm-office");
+    let run = start(&src, 1, 0);
+    assert_eq!(run.plan.task.names.id(), "messy");
+    let station = &run.session.station;
+    let site = station.browse("").unwrap();
+    let controllers = site["children"].as_array().unwrap();
+    assert_eq!(controllers.len(), 167);
+    let mut ids = std::collections::BTreeSet::new();
+    let (mut tidy, mut camel, mut terse, mut bare) = (0, 0, 0, 0);
+    for c in controllers {
+        // a controller always says what it is and where
+        assert!(!c["description"].as_str().unwrap().is_empty(), "{c}");
+        let id = c["id"].as_str().unwrap();
+        let name = c["name"].as_str().unwrap();
+        let own = station.equipment_name(id).unwrap();
+        match name {
+            n if n == own => tidy += 1,
+            n if n == own.replace('-', "_") => camel += 1,
+            n if n == own.replacen('-', "", 1) => terse += 1,
+            n => panic!("{own} is shown as {n}"),
+        }
+        assert_eq!(station.as_shown(&own).as_deref(), Some(id));
+        let points = station.browse(id).unwrap();
+        for p in points["children"].as_array().unwrap() {
+            let id = p["point"].as_str().unwrap();
+            assert!(ids.insert(id.to_string()), "{id} is two points");
+            // a point with no description still has a type, and a value with its units
+            assert!(p["type"].is_string() && p["text"].is_string(), "{p}");
+            bare += p["description"].as_str().unwrap().is_empty() as usize;
+            // its id leads back to the Sim's name for it, and that name to its id
+            let own = station.point_name(id).unwrap();
+            assert_eq!(station.as_shown(&own).as_deref(), Some(id), "{own}");
+        }
+    }
+    // each style has a few floors' worth, and a good share of points say nothing of themselves
+    assert!(
+        tidy > 20 && camel > 20 && terse > 20,
+        "{tidy} {camel} {terse}"
+    );
+    assert!(
+        bare > ids.len() / 4 && bare < ids.len(),
+        "{bare} of {}",
+        ids.len()
+    );
+
+    // the same building under its own names, for whoever checks the task
+    let mut plan = Plan::of_case(&src, 1, 0).unwrap();
+    plan.names = bask_bench::names::Naming::Tidy;
+    let tidy = Run::start(plan).unwrap();
+    let own = tidy.session.station.browse("VAV-5-03").unwrap();
+    assert_eq!(own["children"][0]["point"], "mid-rise-office/VAV-5-03/ZN-T");
+    assert_eq!(own["children"][0]["description"], "Zone temperature");
+}
+
+/// The complaint names a room, and a box's number isn't its room's. Every
+/// room the task can pick leads to its box by searching for the room.
+#[test]
+fn a_room_can_be_found_from_its_name_in_the_big_building() {
+    let src = task("warm-office");
+    // the rooms the seeds pick, each with its box
+    let mut rooms = BTreeMap::new();
+    for seed in 1..=40 {
+        let plan = Plan::new(&src, seed, Wording::default()).unwrap();
+        let (bx, room) = (plan.picked["box"].clone(), plan.picked["box.zone"].clone());
+        assert!(plan.brief().contains(&room) && !plan.brief().contains(&bx));
+        rooms.insert(bx, room);
+    }
+    assert!(rooms.len() >= 10, "{rooms:?}");
+    // one building has them all, whichever it was made for
+    let mut run = start(&src, 1, 0);
+    for (bx, room) in &rooms {
+        let number = room.split_whitespace().last().unwrap();
+        for query in [room.as_str(), number] {
+            let hits = call(&mut run, "find_points", json!({"query": query}));
+            let boxes: Vec<&Value> = hits["equipment"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|e| e["kind"] == "VAV box")
+                .collect();
+            assert_eq!(boxes.len(), 1, "{query}: {hits}");
+            let id = boxes[0]["id"].as_str().unwrap();
+            assert_eq!(&run.session.station.equipment_name(id).unwrap(), bx);
+        }
+    }
+}
+
+/// What a case needs done can be done through the names the agent is
+/// shown: each fix in the task's own script, made by shown ids and answered
+/// by shown ids, passes.
+#[test]
+fn the_fixes_in_the_big_building_pass_under_the_names_shown() {
+    let src = task("warm-office");
+    let cases = Plan::cases(&src).unwrap();
+    let mut fixed = 0;
+    for case in 0..cases {
+        let mut run = start(&src, 3, case);
+        let steps = run.plan.case().reference.clone();
+        if steps.is_empty() {
+            continue;
+        }
+        fixed += 1;
+        for line in &steps {
+            let (tool, arguments) = Plan::step(line).unwrap();
+            let arguments = as_shown(&run, &arguments);
+            // the script is written in the Sim's names, and where the seat
+            // shows another, the Sim's isn't taken any more
+            if tool == "write_points" {
+                let own = Plan::step(line).unwrap().1;
+                let (was, is) = (&own["writes"][0]["point"], &arguments["writes"][0]["point"]);
+                if !is.as_str().unwrap().ends_with(was.as_str().unwrap()) {
+                    let refused = call(&mut run, tool, own);
+                    assert_eq!(refused["results"][0]["result"], "refused", "{refused}");
+                }
+            }
+            call(&mut run, tool, arguments);
+        }
+        let answer = as_shown(&run, &right_answer(&run));
+        call(&mut run, "submit", answer);
+        let card = run.score(false).unwrap();
+        assert!(card.passed, "case {}: {:?}", case + 1, card.checks);
+        // the scorecard is in the task's own names, for the person reading it
+        let result = run.result(&card);
+        assert_eq!(result["names"], "messy");
+        assert_eq!(result["answer"]["point"], json!(run.plan.case().point));
+    }
+    assert_eq!(fixed, 4);
+}
+
+/// The Bench's own building, left alone, is a building with nothing wrong:
+/// every room in its band at midday in three seasons, and nothing in alarm.
+#[test]
+fn the_big_building_left_alone_holds_its_rooms() {
+    use bask_bench::station::{Options, Station, parse_stamp};
+    for noon in ["2026-07-14T12:00", "2026-01-13T12:00", "2026-04-14T12:00"] {
+        let mut station = Station::open(Options {
+            package: bask_bench::building("mid-rise-office").unwrap(),
+            start: parse_stamp(noon).unwrap(),
+            seed: 1,
+            warmup_hours: 30,
+            history_days: 1,
+        })
+        .unwrap();
+        let zones = station.sim().snapshot().zones;
+        assert_eq!(zones.len(), 145);
+        for z in &zones {
+            let (clg, htg) = z.setpoints.unwrap();
+            assert!(
+                z.temp > htg - 1.5 && z.temp < clg + 1.5,
+                "{noon}: {} at {:.1} °F, band {htg} to {clg}",
+                z.name,
+                z.temp
+            );
+        }
+        let console = station.list_alarms("all", 10);
+        assert_eq!(console["alarms"], json!([]), "{noon}");
+    }
+}
+
+/// Limits that name equipment are written in the Sim's names, so they
+/// don't go with names the seat shows differently. Said, not got wrong.
+#[test]
+fn messy_names_and_limits_by_name_are_turned_down_together() {
+    use bask_bench::names::{Naming, Style};
+    use bask_bench::station::{Options, Rules, Station, parse_stamp};
+    let open = || {
+        Station::open(Options {
+            package: bask_bench::building("small-office").unwrap(),
+            start: parse_stamp("2026-07-14T09:00").unwrap(),
+            seed: 1,
+            warmup_hours: 1,
+            history_days: 1,
+        })
+        .unwrap()
+    };
+    let mut limited = open();
+    limited.set_rules(Rules {
+        only: vec!["RTU-1".into()],
+        ..Rules::default()
+    });
+    let why = limited.show_names(Naming::Messy, 1).unwrap_err();
+    assert!(why.contains("can't go with messy names"), "{why}");
+    assert_eq!(
+        limited.as_shown("RTU-1").as_deref(),
+        Some("small-office/RTU-1")
+    );
+
+    // a small building is one installer's work: one style all through, by the seed
+    let mut seen = std::collections::BTreeSet::new();
+    for seed in 1..=12 {
+        let mut station = open();
+        station.show_names(Naming::Messy, seed).unwrap();
+        let shown = station.as_shown("RTU-1/ZN-T").unwrap();
+        assert_eq!(station.point_name(&shown).unwrap(), "RTU-1/ZN-T");
+        seen.insert(shown);
+    }
+    assert_eq!(
+        seen.into_iter().collect::<Vec<_>>(),
+        [
+            "small-office/RTU-1/ZN-T",
+            "small-office/RTU1/RMT",
+            "small-office/RTU_1/SpaceTemp"
+        ]
+    );
+    for (own, camel, terse) in [
+        ("SA-T-SP", "SaTempSetpt", "SATSP"),
+        ("OCC-CLG-SP", "OccClgSetpt", "OCCCLGSP"),
+        ("SF-C", "SfCmd", "SFC"),
+        ("DMPR-O", "DmprOut", "DMPRO"),
+        ("ZN-RH", "SpaceHum", "RMRH"),
+    ] {
+        assert_eq!(Style::Camel.point(own), camel);
+        assert_eq!(Style::Terse.point(own), terse);
+        assert_eq!(Style::Tidy.point(own), own);
+    }
 }

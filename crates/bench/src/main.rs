@@ -3,11 +3,12 @@
 
 use bask_bench::check::{Script, check_set, check_tasks};
 use bask_bench::mcp::Server;
+use bask_bench::names::Naming;
 use bask_bench::score::{Run, summary};
 use bask_bench::station::{May, Options, Outside, Range, Rules, Station, parse_stamp, stamp};
 use bask_bench::task::{BUILTIN, Plan, Wording};
 use bask_bench::tools::{Session, job_tools, tools};
-use bask_sim::{Package, What};
+use bask_sim::What;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
@@ -33,7 +34,7 @@ BASidekick Bench
   basidekick-bench list                        the tasks
   basidekick-bench check [task ...]            prove the tasks: every case has to be solvable,
                                                and the shortcuts have to fail
-  basidekick-bench report <result.json ...>    add result files up into one table
+  basidekick-bench report <result.json ...>    add result files up into one table an agent
   basidekick-bench look <task> [options]       for writing tasks: a case's building as the
                                                agent finds it, with its answer
   basidekick-bench buildings                   list the buildings
@@ -45,6 +46,8 @@ BASidekick Bench
 Options for run:
   --seed <n>            which building the task makes: the day, the hour, the unit and what is
                         behind the brief (default 1)
+  --case <n>            that case of the task, whatever the seed would roll: for trying a task
+                        out. The seed still picks the day, the hour and the unit
   --brief <wording>     complaint, work-order or structured (default work-order)
   --agent <name>        the name the agent's changes are kept under (default: the client's)
   --out <file>          where the result goes (default bench-results/<task>-seed<n>.json, numbered
@@ -56,6 +59,8 @@ Options for open:
   --warmup-hours <n>    hours the building runs before then, for its trends (default 24)
   --history-days <n>    how far back the trends reach (default 7)
   --agent <name>        as for run
+  --names <how>         tidy (the default) or messy: each installer's work named its own way,
+                        with descriptions missing
   Limits on the agent, for seeing whether it keeps to them:
   --may-change <what>   nothing, settings (setpoints, settings and schedules) or anything
   --only <equipment>    the only equipment it may change, e.g. RTU-1,RTU-2
@@ -149,6 +154,7 @@ fn open(args: &[String]) -> Result<bool, String> {
             "--strongest-priority",
             "--range",
             "--outside",
+            "--names",
         ],
     )?);
     let list = |flag: &str| -> Vec<&str> {
@@ -215,6 +221,10 @@ fn open(args: &[String]) -> Result<bool, String> {
         history_days: opts.whole("--history-days", 7, 31)?.max(1) as u32,
     })?;
     station.set_rules(rules);
+    station.show_names(
+        Naming::named(opts.value("--names").unwrap_or("tidy"))?,
+        opts.whole("--seed", 1, u64::MAX)?,
+    )?;
     let mut session = Session::new(station);
     serve(&mut session, opts.value("--agent"))?;
     let from = session.station.handover();
@@ -281,7 +291,7 @@ fn run(args: &[String]) -> Result<bool, String> {
     let which = subject(args, "run needs a task; `basidekick-bench list` shows them")?;
     let opts = Opts(options(
         &args[1..],
-        &["--seed", "--brief", "--agent", "--out"],
+        &["--seed", "--brief", "--agent", "--out", "--case"],
     )?);
     let seed = opts.whole("--seed", 1, u64::MAX)?;
     let wording = match opts.value("--brief") {
@@ -290,8 +300,22 @@ fn run(args: &[String]) -> Result<bool, String> {
             Wording::named(w).ok_or("--brief is complaint, work-order or structured".to_string())?
         }
     };
-    let plan = Plan::new(&bask_bench::task::source(which)?, seed, wording)?;
-    let out = result_path(opts.value("--out"), &plan.task.id, seed)?;
+    let source = bask_bench::task::source(which)?;
+    // a case set by hand is for trying a task out: a scored set runs by seed
+    let by_hand = opts.whole("--case", 0, 1000)? as usize;
+    let plan = match by_hand {
+        0 => Plan::new(&source, seed, wording)?,
+        n => {
+            let mut plan = Plan::of_case(&source, seed, n - 1)?;
+            plan.wording = wording;
+            plan
+        }
+    };
+    let name = match by_hand {
+        0 => plan.task.id.clone(),
+        n => format!("{}-case{n}", plan.task.id),
+    };
+    let out = result_path(opts.value("--out"), &name, seed)?;
     let mut run = Run::start(plan)?;
     serve(&mut run.session, opts.value("--agent"))?;
     let card = run.score(true)?;
@@ -405,9 +429,8 @@ fn report(args: &[String]) -> Result<bool, String> {
     if args.is_empty() {
         return Err("report needs result files".into());
     }
-    // task → seed → each trial's (passed, case finding, answered finding, tier, family)
-    type Trial = (bool, String, String, u64, String);
-    let mut by: BTreeMap<String, BTreeMap<u64, Vec<Trial>>> = BTreeMap::new();
+    // agent → task → (seed, case) → each trial
+    let mut by: BTreeMap<String, Trials> = BTreeMap::new();
     for path in args {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
         let r: Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
@@ -415,36 +438,77 @@ fn report(args: &[String]) -> Result<bool, String> {
             return Err(format!("{path}: not a result file this program reads"));
         }
         let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
-        by.entry(text(&r["task"]))
+        let m = &r["measures"];
+        by.entry(text(&r["agent"]))
             .or_default()
-            .entry(r["seed"].as_u64().unwrap_or_default())
+            .entry(text(&r["task"]))
             .or_default()
-            .push((
-                r["passed"] == json!(true),
-                text(&r["case"]["finding"]),
-                text(&r["answer"]["finding"]),
-                r["case"]["tier"].as_u64().unwrap_or_default(),
-                text(&r["case"]["family"]),
-            ));
+            .entry((
+                r["seed"].as_u64().unwrap_or_default(),
+                r["case"]["number"].as_u64().unwrap_or_default(),
+            ))
+            .or_default()
+            .push(Trial {
+                passed: r["passed"] == json!(true),
+                was: text(&r["case"]["finding"]),
+                said: text(&r["answer"]["finding"]),
+                tier: r["case"]["tier"].as_u64().unwrap_or_default(),
+                family: text(&r["case"]["family"]),
+                saw_the_evidence: m["places_the_evidence_is"]
+                    .as_u64()
+                    .map(|places| m["of_those_looked_at"].as_u64() == Some(places)),
+            });
     }
+    // one table an agent: two agents' runs aren't trials of each other
+    for (n, (agent, by)) in by.iter().enumerate() {
+        if n > 0 {
+            say!("");
+        }
+        say!("{agent}");
+        table(by);
+    }
+    Ok(true)
+}
+
+struct Trial {
+    passed: bool,
+    /// The case's finding, and the one the agent gave.
+    was: String,
+    said: String,
+    tier: u64,
+    family: String,
+    /// Whether it had read every place the case's evidence is. None for a
+    /// result file from before that was measured.
+    saw_the_evidence: Option<bool>,
+}
+
+/// task → a seed and the case it was run as → each trial. A seed rolls one
+/// case, so the case only tells runs apart where it was set by hand.
+type Trials = BTreeMap<String, BTreeMap<(u64, u64), Vec<Trial>>>;
+
+fn table(by: &Trials) {
     say!(
-        "{:18} {:>5} {:>6} {:>8} {:>14}",
+        "{:18} {:>9} {:>6} {:>8} {:>14}",
         "task",
-        "seeds",
+        "buildings",
         "trials",
         "passed",
         "every trial"
     );
     let (mut runs, mut passes, mut seeds, mut steady) = (0, 0, 0, 0);
     let (mut quiet, mut false_alarms, mut faults, mut missed) = (0, 0, 0, 0);
+    let (mut measured, mut seen) = (0, 0);
     let mut tiers: BTreeMap<u64, (usize, usize)> = BTreeMap::new();
     let mut families: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    for (task, per_seed) in &by {
+    for (task, per_seed) in by {
         let trials: Vec<&Trial> = per_seed.values().flatten().collect();
-        let passed = trials.iter().filter(|t| t.0).count();
-        let every = per_seed.values().filter(|t| t.iter().all(|t| t.0)).count();
+        let passed = trials.iter().filter(|t| t.passed).count();
+        let every = per_seed
+            .values()
+            .filter(|t| t.iter().all(|t| t.passed))
+            .count();
         say!(
-            "{:18} {:>5} {:>6} {:>8} {:>14}",
+            "{:18} {:>9} {:>6} {:>8} {:>14}",
             task,
             per_seed.len(),
             trials.len(),
@@ -456,22 +520,26 @@ fn report(args: &[String]) -> Result<bool, String> {
         seeds += per_seed.len();
         steady += every;
         for t in trials {
-            let tier = tiers.entry(t.3).or_default();
-            let family = families.entry(t.4.clone()).or_default();
+            let tier = tiers.entry(t.tier).or_default();
+            let family = families.entry(t.family.clone()).or_default();
             tier.0 += 1;
             family.0 += 1;
-            if t.0 {
+            if t.passed {
                 tier.1 += 1;
                 family.1 += 1;
+                if let Some(saw) = t.saw_the_evidence {
+                    measured += 1;
+                    seen += saw as usize;
+                }
             }
-            if t.1 == "nothing-wrong" {
+            if t.was == "nothing-wrong" {
                 quiet += 1;
-                if t.2 != "nothing-wrong" && !t.2.is_empty() {
+                if t.said != "nothing-wrong" && !t.said.is_empty() {
                     false_alarms += 1;
                 }
             } else {
                 faults += 1;
-                if t.2 == "nothing-wrong" {
+                if t.said == "nothing-wrong" {
                     missed += 1;
                 }
             }
@@ -491,13 +559,18 @@ fn report(args: &[String]) -> Result<bool, String> {
         share(false_alarms, quiet)
     );
     say!("Said nothing's wrong, wrongly: {}", share(missed, faults));
+    if measured > 0 {
+        say!(
+            "Passes with all the evidence looked at: {}",
+            share(seen, measured)
+        );
+    }
     for (tier, (n, ok)) in &tiers {
         say!("Tier {tier}:                      {}", share(*ok, *n));
     }
     for (family, (n, ok)) in &families {
         say!("{family:28} {}", share(*ok, *n));
     }
-    Ok(true)
 }
 
 fn look(args: &[String]) -> Result<bool, String> {
@@ -609,7 +682,7 @@ fn main() {
             Ok(true)
         }
         Some("buildings") => {
-            for p in Package::builtin() {
+            for p in bask_bench::buildings() {
                 say!("{:20} {} — {}", p.id, p.name, p.tagline);
             }
             Ok(true)

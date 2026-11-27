@@ -9,6 +9,7 @@
 //! Time is the building's and moves only in [`Station::wait`], a second a
 //! step, so the same calls on the same building give the same answers.
 
+use crate::names::Naming;
 use bask_points::{
     Author, BacObject, CalendarEntry, Change, DatePattern, DateRange, EventAlgorithm, EventState,
     ObjectType, PointDb, PointRef, PointValue, Schedule, SpecialEvent, TimeValue, Transition,
@@ -174,6 +175,9 @@ pub struct Station {
     /// Changes refused for being outside the rules.
     turned_down: u32,
     proposals: Vec<Proposal>,
+    /// The Sim's own names, by controller and then by object, kept from
+    /// the moment the seat shows others (see [`Station::show_names`]).
+    own: Option<Vec<(String, Vec<String>)>>,
 }
 
 /// What an id names.
@@ -628,6 +632,7 @@ impl Station {
             rules: Rules::default(),
             turned_down: 0,
             proposals: Vec::new(),
+            own: None,
         })
     }
 
@@ -649,6 +654,37 @@ impl Station {
     pub fn hand_over(&mut self) {
         self.handover = self.sim.now;
         self.at_handover = self.sim.measures();
+    }
+
+    /// Names the building's points to the seat as `naming` has them. The
+    /// last thing done before an agent sits down: from here every id the
+    /// tools take and give is the shown one, and only [`Station::own_point`]
+    /// and the names [`Station::point_name`] gives back are still the Sim's.
+    pub fn show_names(&mut self, naming: Naming, seed: u64) -> Result<(), String> {
+        if naming == Naming::Tidy || self.own.is_some() {
+            return Ok(());
+        }
+        if !self.rules.only.is_empty() || !self.rules.ranges.is_empty() {
+            return Err(
+                "limits that name equipment or points can't go with messy names yet".into(),
+            );
+        }
+        let mut db = self.sim.db.lock();
+        let own = db
+            .devices
+            .iter()
+            .map(|d| {
+                (
+                    d.name.clone(),
+                    d.objects.iter().map(|o| o.name.clone()).collect(),
+                )
+            })
+            .collect();
+        let styles = crate::names::styles(&self.sim.package, &db, seed);
+        crate::names::rename(&mut db, &styles, shown)?;
+        drop(db);
+        self.own = Some(own);
+        Ok(())
     }
 
     /// The name writes are journaled under.
@@ -814,6 +850,64 @@ impl Station {
         )
     }
 
+    /// A point's id by the Sim's own names, whatever the seat shows:
+    /// `small-office/RTU-1/ZN-T`. For the scorecard, which a person reads
+    /// beside the task.
+    pub fn own_id(&self, db: &PointDb, r: PointRef) -> String {
+        match &self.own {
+            Some(own) => {
+                let (device, points) = &own[r.device as usize];
+                format!("{}/{device}/{}", self.site, points[r.object as usize])
+            }
+            None => self.point_id(db, r),
+        }
+    }
+
+    /// The point the Sim itself calls `RTU-1/ZN-T`, whatever the seat
+    /// shows: how a task and its grader name a point.
+    pub fn own_point(&self, name: &str) -> Result<PointRef, String> {
+        let Some(own) = &self.own else {
+            return self.point_ref(name);
+        };
+        let path = name.trim().trim_matches('/');
+        let path = path
+            .strip_prefix(self.site.as_str())
+            .map_or(path, |rest| rest.trim_start_matches('/'));
+        let db = self.sim.db.lock();
+        path.split_once('/')
+            .and_then(|(device, point)| {
+                let d = own.iter().position(|(name, _)| name == device)?;
+                let o = own[d]
+                    .1
+                    .iter()
+                    .enumerate()
+                    .position(|(o, name)| name == point && shown(&db.devices[d].objects[o]))?;
+                Some(PointRef {
+                    device: d as u16,
+                    object: o as u16,
+                })
+            })
+            .ok_or_else(|| format!("{} has no point {name:?}", self.site))
+    }
+
+    /// The id the seat shows for what the Sim itself calls `name`: a point
+    /// (`RTU-1/ZN-T`) or a piece of equipment (`RTU-1`).
+    pub fn as_shown(&self, name: &str) -> Option<String> {
+        if let Ok(r) = self.own_point(name) {
+            return Some(self.point_id(&self.sim.db.lock(), r));
+        }
+        let name = name.trim().trim_matches('/');
+        let name = name
+            .strip_prefix(self.site.as_str())
+            .map_or(name, |rest| rest.trim_start_matches('/'));
+        let db = self.sim.db.lock();
+        let d = match &self.own {
+            Some(own) => own.iter().position(|(device, _)| device == name)?,
+            None => db.devices.iter().position(|d| d.name == name)?,
+        };
+        Some(self.equipment_id(&db, d))
+    }
+
     fn resolve(&self, db: &PointDb, id: &str) -> Result<Target, String> {
         let path = id.trim().trim_matches('/');
         let mut parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
@@ -863,13 +957,18 @@ impl Station {
         }
     }
 
-    /// The name of the equipment an id means: `RTU-1` for
-    /// `small-office/RTU-1` or `RTU-1`.
+    /// The Sim's own name for the equipment an id means: `RTU-1` for
+    /// `small-office/RTU-1` or `RTU-1`, and for whatever else the seat
+    /// shows it as.
     pub fn equipment_name(&self, id: &str) -> Result<String, String> {
         let db = self.sim.db.lock();
+        let own = |d: usize| match &self.own {
+            Some(own) => own[d].0.clone(),
+            None => db.devices[d].name.clone(),
+        };
         match self.resolve(&db, id)? {
-            Target::Equipment(d) => Ok(db.devices[d].name.clone()),
-            Target::Point(r) => Ok(db.devices[r.device as usize].name.clone()),
+            Target::Equipment(d) => Ok(own(d)),
+            Target::Point(r) => Ok(own(r.device as usize)),
             Target::Site => Err(format!(
                 "{} is the site: name a piece of its equipment.",
                 self.site
@@ -877,15 +976,13 @@ impl Station {
         }
     }
 
-    /// A point's name without the site: `RTU-1/ZN-T`.
+    /// The Sim's own name for the point an id means, without the site:
+    /// `RTU-1/ZN-T`.
     pub fn point_name(&self, id: &str) -> Result<String, String> {
         let db = self.sim.db.lock();
         let r = self.point(&db, id)?;
-        Ok(format!(
-            "{}/{}",
-            db.devices[r.device as usize].name,
-            db.obj(r).name
-        ))
+        let own = self.own_id(&db, r);
+        Ok(own[self.site.len() + 1..].to_string())
     }
 
     /// Where a point named as an id is in the point database.
@@ -1128,7 +1225,9 @@ impl Station {
         }
     }
 
-    /// Points whose id or description holds every word of `query`.
+    /// Points whose id or description holds every word of `query`, and
+    /// equipment whose own does: a room's name is on its box, not on the
+    /// box's points.
     pub fn find_points(
         &self,
         query: &str,
@@ -1150,9 +1249,18 @@ impl Station {
         }
         let mut found = Vec::new();
         let mut total = 0;
+        let mut equipment = Vec::new();
         for (d, dev) in db.devices.iter().enumerate() {
             if only.is_some_and(|x| x != d) {
                 continue;
+            }
+            let hay = format!("{} {}", self.equipment_id(&db, d), dev.description).to_lowercase();
+            if words.iter().all(|w| hay.contains(w.as_str())) {
+                equipment.push(json!({
+                    "id": self.equipment_id(&db, d),
+                    "kind": self.sim.kind(d).label(),
+                    "description": dev.description,
+                }));
             }
             for (o, obj) in dev.objects.iter().enumerate().filter(|(_, o)| shown(o)) {
                 let id = self.point_id(
@@ -1176,7 +1284,8 @@ impl Station {
                 }
             }
         }
-        Ok(json!({"matches": total, "points": found}))
+        equipment.truncate(limit);
+        Ok(json!({"matches": total, "points": found, "equipment": equipment}))
     }
 
     pub fn describe_point(&self, id: &str) -> Result<Value, String> {

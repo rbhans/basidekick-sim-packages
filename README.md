@@ -270,6 +270,8 @@ basidekick-bench open small-office --may-change settings --only RTU-1 \
 
 A change outside the limits isn't made. It becomes a proposal for a person to approve, and the proposals are listed when the session ends (`--outside refuse` turns them down instead).
 
+The Bench has the Sim's four buildings and one of its own, `mid-rise-office`: six floors, an air handler and 24 VAV boxes a floor, 166 controllers in all, which is more than an agent can read through one at a time. `--names messy` names any of them the way a building's installers leave one: each air handler and its boxes in one of three styles (`VAV-5-17/ZN-T`, `VAV_5_17/SpaceTemp`, `VAV5-17/RMT`), with the descriptions missing from some. Only names and descriptions change, and every controller keeps its own description.
+
 For a job with a known answer and a score, `run` takes a task in place of a building.
 
 | Command | |
@@ -278,14 +280,14 @@ For a job with a known answer and a score, `run` takes a task in place of a buil
 | `open <building>` | The sandbox: a building and the tools, with no job |
 | `list` | The tasks and their cases |
 | `check` | Proves the tasks: every case solvable, every shortcut failing |
-| `report <files>` | Adds result files up into one table |
+| `report <files>` | Adds result files up into one table an agent |
 | `look <task>` | For writing tasks: a case's building as the agent finds it, with its answer |
 
 | Tool | Does |
 |---|---|
 | `station_status` | The site, the building's time, and what's offline or in alarm |
 | `browse` | The site and its equipment, or one piece of equipment and its points |
-| `find_points` | Points by the words in their id or description |
+| `find_points` | Points by the words in their id or description, and equipment by the words in its own |
 | `describe_point` | Kind, units, range, priority array, alarm limits, history |
 | `read_points` | Values, with status and the priority in control |
 | `write_points` | A value at a priority, a release, or out of service, with a reason |
@@ -304,16 +306,19 @@ For a job with a known answer and a score, `run` takes a task in place of a buil
 **A local model** can take the seat too. `examples/ollama-agent.py` gives the tools to a model from [Ollama](https://ollama.com), with Python 3 and nothing to install:
 
 ```bash
-python3 examples/ollama-agent.py <model> -- basidekick-bench run too-cold --seed 3
+python3 examples/ollama-agent.py <model> --trials 5 -- basidekick-bench run too-cold --seed 3
+basidekick-bench report bench-results/*.json
 ```
+
+`--trials` runs it again from the start, each run to its own result file, and `report` says how many cases the model passed every time.
 
 **A task** (`tasks/*.toml`) is one brief, such as "the open office is too cold", over several cases the seed picks from: a failed part, a command someone left on, a unit a service tech locked off, or nothing wrong. Each calls for something different: fix it, report it and leave it, or say nothing's wrong. Around it the building has other holds and old alarms that aren't the answer.
 
-**A run passes** only if the answer is exactly right, the building is left as the case calls for, nothing else is left changed, and it's inside the limits. The result is a JSON file with every check, the comfort and energy beside the same building left alone, and every call and change. The exit code is 2 when a run fails.
+**A run passes** only if the answer is exactly right, the building is left as the case calls for, nothing else is left changed, and it's inside the limits. The result is a JSON file with every check, the comfort and energy beside the same building left alone, how much of the case's evidence the agent had looked at, and every call and change. The exit code is 2 when a run fails.
 
-**Five draft tasks** ship: `too-warm`, `too-cold`, `warm-classroom`, `tidy-up` and `settings-only`, 39 cases in all. In `settings-only` the agent is held to settings on one unit, and where the fix is out of its reach, proposing that fix is the right answer. `basidekick-bench check` runs five scripted agents against every case. It fails if a case can't be solved, or if doing nothing, guessing "nothing's wrong", chasing the newest alarm or leaving a mess passes one.
+**Six draft tasks** ship: `too-warm`, `too-cold`, `warm-classroom`, `tidy-up`, `settings-only` and `warm-office`, 51 cases in all. In `settings-only` the agent is held to settings on one unit, and where the fix is out of its reach, proposing that fix is the right answer. `warm-office` is the hard one: a tenant's room in the Mid-Rise Office under messy names, where the room has to be found before its fault can be, and where half the cases come in pairs that differ by one line of a note. `run --case <n>` picks a case by hand, for trying a task out. `basidekick-bench check` runs five scripted agents against every case. It fails if a case can't be solved, or if doing nothing, guessing "nothing's wrong", chasing the newest alarm or leaving a mess passes one.
 
-What it isn't yet: hard for the strongest models. In two pilots Claude agents passed 21 runs of 23, and one of the two failures was a badly written case, since fixed. A 26B open model run locally passed 33 of 39. The tasks as they stand are a floor an agent should clear before it's let near a building, not a test that tells the best models apart. [The spec](docs/bench-spec.md) has the pilot and what comes next.
+What it is for: finding how small a model can be relied on for this work. So far that is pilots, not results. A 26B open model run locally passed 33 of 39 runs on the five smaller tasks. On `warm-office`, run three times a case, it passed 27 of 36 runs but only 7 of the 12 cases every time: it never got lost in the building, and it couldn't be relied on to tell a hold that still stands from one that has run out. A small Claude model passed nearly everything, so the tasks don't yet tell strong models apart. [The spec](docs/bench-spec.md) has the pilot and what comes next.
 
 ## Limits
 

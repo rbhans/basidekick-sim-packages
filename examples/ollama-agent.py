@@ -2,12 +2,18 @@
 """A local Ollama model at the operator's seat. Python 3, nothing to install.
 
   python3 examples/ollama-agent.py <model> -- basidekick-bench run too-cold --seed 3
+  python3 examples/ollama-agent.py <model> --trials 5 -- basidekick-bench run too-cold --seed 3
   python3 examples/ollama-agent.py <model> -- basidekick-bench open small-office
 
 Everything after -- is the command that serves the building's tools. The model
 is given those tools and one line saying where it is. On a task, the run ends
 when it submits or its time is up. In the sandbox, it ends when the model
 stops calling tools, and what it said last is printed.
+
+--trials runs the same thing again from the start that many times. A task
+writes each run's result to its own file, and `basidekick-bench report` adds
+them up: how often a model gets a case right is what says whether it can be
+relied on.
 """
 import argparse, json, subprocess, sys, urllib.request
 
@@ -26,13 +32,19 @@ def main():
     p.add_argument("--think", help="the model's thinking level, if it has one")
     p.add_argument("--context", type=int, default=65536, help="tokens of context to give the model")
     p.add_argument("--log", help="write every message to this file, one JSON object a line")
+    p.add_argument("--trials", type=int, default=1, help="how many times to run it (default 1)")
     argv = sys.argv[1:]
     cut = argv.index("--") if "--" in argv else len(argv)
     a = p.parse_args(argv[:cut])
     command = argv[cut + 1:]
     if not command:
         p.error("give the command that serves the tools after --")
+    # the worst of the trials' exit codes: 0 only if every one passed
+    sys.exit(max(session(a, command, trial) for trial in range(1, max(a.trials, 1) + 1)))
 
+
+def session(a, command, trial):
+    """One run from the start. Returns the exit code of the tools' program."""
     child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     sent = 0
 
@@ -53,7 +65,7 @@ def main():
         "name": t["name"], "description": t["description"], "parameters": t["inputSchema"]}} for t in listed]
     job = any(t["name"] == "submit" for t in listed)
 
-    log = open(a.log, "w") if a.log else None
+    log = open(a.log if a.trials <= 1 else f"{a.log}.{trial}", "w") if a.log else None
 
     def keep(message):
         messages.append(message)
@@ -103,7 +115,7 @@ def main():
 
     # closing the tools' input ends the session: a task is scored, a sandbox lists its proposals
     child.stdin.close()
-    sys.exit(child.wait())
+    return child.wait()
 
 
 if __name__ == "__main__":

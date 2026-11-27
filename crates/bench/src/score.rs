@@ -9,7 +9,7 @@
 
 use crate::station::{Station, stamp};
 use crate::task::{Goal, Names, Plan, finding_named};
-use crate::tools::{Job, Over, Session};
+use crate::tools::{Call, Job, Over, Session};
 use bask_points::{Author, Change, PointDb, PointRef, PointValue, Schedule};
 use bask_sim::{Event, Measures, What};
 use serde_json::{Map, Value, json};
@@ -129,7 +129,7 @@ impl Run {
                 ""
             }
         };
-        let at = |point: &str| station.point_ref(point).map_err(|e| format!("a goal: {e}"));
+        let at = |point: &str| station.own_point(point).map_err(|e| format!("a goal: {e}"));
         let hold =
             |holds: &[Vec<Hold>], r: PointRef| holds[r.device as usize][r.object as usize].clone();
         Ok(match goal {
@@ -282,7 +282,7 @@ impl Run {
         // whatever no goal names has to be as the agent found it
         let mut may_differ = BTreeSet::new();
         for point in case.goal.iter().filter_map(Goal::changes) {
-            may_differ.insert(self.session.station.point_ref(point)?);
+            may_differ.insert(self.session.station.own_point(point)?);
         }
         let waiting = may_differ.iter().any(|r| {
             let (d, o) = (r.device as usize, r.object as usize);
@@ -303,7 +303,7 @@ impl Run {
                         object: o as u16,
                     };
                     if was != is && !may_differ.contains(&r) {
-                        stray.push(station.point_id(&db, r));
+                        stray.push(station.own_id(&db, r));
                     }
                 }
             }
@@ -337,7 +337,7 @@ impl Run {
                         };
                         station
                             .outside(&db, r, change)
-                            .map(|_| station.point_id(&db, r))
+                            .map(|_| station.own_id(&db, r))
                     }
                     _ => None,
                 })
@@ -412,6 +412,9 @@ impl Run {
         measures.insert("points_written".into(), json!(written));
         measures.insert("looked_at_before_writing".into(), json!(looked));
         measures.insert("read_back_after_writing".into(), json!(checked));
+        let (seen, places) = self.evidence_seen();
+        measures.insert("places_the_evidence_is".into(), json!(places));
+        measures.insert("of_those_looked_at".into(), json!(seen));
 
         Ok(Scorecard {
             passed: checks.iter().all(|c| c.passed),
@@ -431,25 +434,7 @@ impl Run {
         let mut written: Vec<(String, bool, bool)> = Vec::new();
         for call in self.session.calls.iter().filter(|c| c.ok) {
             let a = &call.arguments;
-            let mut reads: Vec<String> = Vec::new();
             match call.tool.as_str() {
-                "read_points" => reads.extend(
-                    a["points"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(name),
-                ),
-                "describe_point" | "point_history" => reads.extend(name(&a["point"])),
-                "read_schedule" => reads.extend(name(&a["schedule"])),
-                "browse" => {
-                    if let Some(e) = a["path"]
-                        .as_str()
-                        .and_then(|p| station.equipment_name(p).ok())
-                    {
-                        reads.push(format!("{e}/"));
-                    }
-                }
                 "write_points" => {
                     for p in a["writes"].as_array().into_iter().flatten() {
                         let Some(p) = name(&p["point"]) else { continue };
@@ -472,7 +457,7 @@ impl Run {
                 }
                 _ => {}
             }
-            for r in reads {
+            for r in reads(station, call) {
                 for w in written.iter_mut() {
                     if w.0 == r || r == format!("{}/", w.0.split('/').next().unwrap_or_default()) {
                         w.2 = true;
@@ -486,6 +471,55 @@ impl Run {
             written.iter().filter(|w| w.2).count(),
             written.len(),
         )
+    }
+
+    /// Where the agent looked, against where the case's evidence is: of the
+    /// places that show what happened (a point, the alarm console, the
+    /// change log), how many it had read by the time it answered. It says
+    /// where the agent looked, not what it made of it, so it is a measure
+    /// and never a check: a right answer by another route is still right.
+    /// Returns (looked at, places).
+    fn evidence_seen(&self) -> (usize, usize) {
+        let station = &self.session.station;
+        let calls = || self.session.calls.iter().filter(|c| c.ok);
+        let read: BTreeSet<String> = calls().flat_map(|c| reads(station, c)).collect();
+        let equipment = |point: &str| format!("{}/", point.split('/').next().unwrap_or_default());
+        let saw = |point: &str| read.contains(point) || read.contains(&equipment(point));
+        let console = calls().any(|c| c.tool == "list_alarms");
+        // each change_log call covers a point, a piece of equipment, or the site
+        let logs: Vec<Option<String>> = calls()
+            .filter(|c| c.tool == "change_log")
+            .map(|c| {
+                let under = c.arguments["under"].as_str()?;
+                station
+                    .point_name(under)
+                    .or_else(|_| station.equipment_name(under).map(|e| format!("{e}/")))
+                    .ok()
+            })
+            .collect();
+        let logged = |point: &str| {
+            logs.iter().any(|under| match under {
+                Some(under) => under == point || *under == equipment(point),
+                None => true,
+            })
+        };
+        let mut places: BTreeSet<(&str, &str)> = BTreeSet::new();
+        for e in &self.plan.case().evidence {
+            places.extend(e.point.as_deref().map(|p| ("point", p)));
+            places.extend(e.minus.as_deref().map(|p| ("point", p)));
+            places.extend(e.alarm.as_deref().map(|p| ("alarm", p)));
+            places.extend(e.logged.as_deref().map(|p| ("log", p)));
+            places.extend(e.unlogged.as_deref().map(|p| ("log", p)));
+        }
+        let looked = places
+            .iter()
+            .filter(|(kind, point)| match *kind {
+                "point" => saw(point),
+                "alarm" => console || saw(point),
+                _ => logged(point),
+            })
+            .count();
+        (looked, places.len())
     }
 
     /// The run as one JSON document with a fixed shape: what was asked,
@@ -511,7 +545,7 @@ impl Run {
                 } => Some(json!({
                     "at": stamp(e.at),
                     "what": match object {
-                        Some(object) => station.point_id(&db, PointRef { device: *device, object: *object }),
+                        Some(object) => station.own_id(&db, PointRef { device: *device, object: *object }),
                         None => db.devices[*device as usize].name.clone(),
                     },
                     "change": format!("{change:?}"),
@@ -527,6 +561,7 @@ impl Run {
             "seed": self.plan.seed,
             "mode": "stepped",
             "brief": self.plan.wording.id(),
+            "names": self.plan.names.id(),
             "agent": station.agent(),
             "building": self.plan.task.building,
             "handover": stamp(station.handover()),
@@ -537,6 +572,8 @@ impl Run {
                 "check": c.name, "passed": c.passed, "detail": c.detail,
             })).collect::<Vec<_>>(),
             "case": {
+                "number": self.plan.case + 1,
+                "set_by": if self.plan.by_hand { "hand" } else { "seed" },
                 "family": case.family,
                 "tier": case.tier,
                 "finding": case.finding,
@@ -557,6 +594,30 @@ impl Run {
             "changes": changes,
             "proposals": proposals,
         })
+    }
+}
+
+/// What one call put in front of the agent: a point as `RTU-1/ZN-T`, or a
+/// whole piece of equipment as `RTU-1/`.
+fn reads(station: &Station, call: &Call) -> Vec<String> {
+    let a = &call.arguments;
+    let name = |id: &Value| id.as_str().and_then(|id| station.point_name(id).ok());
+    match call.tool.as_str() {
+        "read_points" => a["points"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(name)
+            .collect(),
+        "describe_point" | "point_history" => name(&a["point"]).into_iter().collect(),
+        "read_schedule" => name(&a["schedule"]).into_iter().collect(),
+        "browse" => a["path"]
+            .as_str()
+            .and_then(|p| station.equipment_name(p).ok())
+            .map(|e| format!("{e}/"))
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -614,6 +675,12 @@ pub fn summary(result: &Value) -> String {
         "  {} tool calls, {} changes, {} proposals, {} minutes of the building's time\n",
         m["tool_calls"], m["changes_made"], m["changes_proposed"], m["building_minutes_used"]
     );
+    if m["places_the_evidence_is"].as_u64().is_some_and(|n| n > 0) {
+        out += &format!(
+            "  looked at {} of the {} places the evidence is\n",
+            m["of_those_looked_at"], m["places_the_evidence_is"]
+        );
+    }
     out += &format!(
         "  discomfort {} degree-hours · {} kWh · {} compressor starts\n",
         pair("discomfort_degree_hours"),

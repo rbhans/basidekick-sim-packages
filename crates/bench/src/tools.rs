@@ -147,10 +147,10 @@ pub fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "find_points",
-            description: "Points whose id or description holds every word of the query. Returns ids, not values.".into(),
+            description: "Points whose id or description holds every word of the query, and equipment whose id or description does. Returns ids, not values.".into(),
             arguments: schema(
                 json!({
-                    "query": text("Words to look for, e.g. \"zone temperature\" or \"RTU-2 fan\"."),
+                    "query": text("Words to look for, e.g. \"zone temperature\", \"RTU-2 fan\" or a room's name."),
                     "under": text("Only look in this piece of equipment."),
                     "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
                 }),

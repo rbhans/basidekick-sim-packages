@@ -1,6 +1,6 @@
 # BASidekick Bench: a building for agents to be tested in
 
-A spec, part built: steps 1 to 3 of the order of work are done (see "Done so far"). **What's built is not hard enough yet for the strongest models, though it does tell a small local model from them: see "Keeping it hard".** The name is proposed, from bench-testing a controller before it goes in the field: the program is `basidekick-bench` and the crate `bask-bench`.
+A spec, part built: steps 1 to 3 of the order of work are done, with messy names and a first hard task on a large building (see "Done so far"). **Its aim is to show how small a model can be relied on for this work.** What's built already tells a small local model from the strong ones. It doesn't yet tell the strong ones apart: see "Keeping it hard". The name is proposed, from bench-testing a controller before it goes in the field: the program is `basidekick-bench` and the crate `bask-bench`.
 
 ## What it is
 
@@ -31,7 +31,7 @@ These are the requirements the rest of the spec exists to meet. If one is droppe
 
 ## What exists elsewhere
 
-Five passes of searching, November 2026. Nothing found does this, but one thing comes close.
+Six passes of searching, November 2026. Nothing found does this, but one thing comes close.
 
 | | What it is | How this differs |
 |---|---|---|
@@ -39,6 +39,9 @@ Five passes of searching, November 2026. Nothing found does this, but one thing 
 | [Alfalfa](https://github.com/NatLabRockies/alfalfa) and its BACnet bridge | EnergyPlus and Modelica models as virtual buildings, bridged to BACnet for a Niagara front end | Same gaps. The bridge hasn't changed since June 2024 |
 | [AssetOpsBench](https://github.com/IBM/AssetOpsBench) | Agents over sensor, failure-mode and work-order tools, 141 scenarios | Asset maintenance. No sign of control writes |
 | [Buildrix](https://arxiv.org/abs/2606.25139) | Agents doing building engineering work in a coding workspace. Eight pilot tasks | None operates a BAS. No public repo found |
+| [Cloud-OpsBench](https://arxiv.org/abs/2603.00468) | The nearest thing in another field: 452 fault cases on a deterministic copy of a Kubernetes stack, scoring how the agent reasoned as well as its answer | Cloud systems. The pattern is this one's: a repeatable world, a planted fault, a known cause |
+| [BuildingQA](https://eta.lbl.gov/publications/buildingqa-benchmark-natural) | 188 questions over 4 buildings' Brick graphs. The best system scored an F1 of 0.38 | Looking things up. Nothing is operated |
+| [DiagnosticIQ](https://arxiv.org/abs/2605.08614) | 6,690 multiple-choice maintenance questions over 16 kinds of industrial asset. With a question's condition flipped, the best models still gave the old answer about half the time | Questions on paper, with no system to work. Its finding argues for paired cases (see "Keeping it hard") |
 | [OptAgent](https://arxiv.org/abs/2601.20005) | 72 MCP tools and about 4,000 runs on energy analytics | Analytics, not operation |
 | [MITRE hvac-sim](https://github.com/mitre/hvac-sim), [NIST BACnet Device Emulator](https://doi.org/10.6028/NIST.TN.2388) | BACnet targets for security exercises and network testing | One room, or no physics. No tasks |
 | BACnet MCP servers ([bacnet-mcp](https://pypi.org/project/bacnet-mcp/), brick-bacnet-mcp, rusty-bacnet-mcp) | Connect an agent to BACnet devices | No building, no tasks, no score. They can be tested on this |
@@ -126,7 +129,7 @@ The verbs a supervisor has, over MCP.
 |---|---|
 | `station_status` | The site, the time, who the agent is and what it may change |
 | `browse` | The site tree: site, then equipment, then points |
-| `find_points` | Points by name or description |
+| `find_points` | Points by name or description, and equipment by its own |
 | `describe_point` | Type, units, states, priority array, alarm limits |
 | `read_points` | Values with status flags and the priority in control |
 | `write_points` | A value or a release, at a priority, with a reason |
@@ -166,11 +169,20 @@ A change outside the limits goes one of three ways, and `station_status` tells t
 
 ## Names
 
-Set per run: `--names tidy | messy | <file>`.
+Set by the task (`names = "messy"`), or on the sandbox with `--names tidy | messy`.
 
 - **Tidy:** the Sim's names as they are.
-- **Messy:** the seed picks a convention per site (`AHU1.SAT`, `AHU-01 Supply Air Temp`, `SaTemp`), blanks some descriptions and leaves a few names misleading. The same names show over BACnet.
-- **A file:** someone's own point list. See below.
+- **Messy (built):** each air handler with its boxes is one installer's work and the rest of the building another's, and the seed says which of three styles each used. A small building is all one style.
+
+  | The Sim's | Camel | Terse |
+  |---|---|---|
+  | `VAV-5-17/ZN-T` | `VAV_5_17/SpaceTemp` | `VAV5-17/RMT` |
+  | `AHU-5/SA-T-SP` | `AHU_5/SaTempSetpt` | `AHU5/SATSP` |
+  | every point described | sensors and outputs described | none described |
+
+- **What stays, so that it's possible:** a point's type, units, states and value, and every controller's own description, which is where a room's name is. Nothing is named misleadingly.
+- **How it works:** the points are renamed in the building itself as the agent takes the seat, so nothing the tools give can leak the Sim's names. The grader and the task still go by the Sim's names, and the scorecard is written in them.
+- **Not built:** misleading names, names from a file (someone's own point list, see below), and limits by name together with messy names (`--only` and `--range` are refused with `--names messy`).
 
 ## Platform profiles
 
@@ -279,15 +291,18 @@ A benchmark every model aces says nothing. **Today this one is too easy at the t
 Rule 8 applied to the pilot says most of today's cases are too easy for a headline score. They are still worth having, as the lower of two levels:
 
 - **The floor (built).** Can an agent do an operator's routine work on a small, tidy building without making it worse? It reads before it writes, leaves a locked-off unit alone, releases what's stale, and says so when nothing's wrong. An agent that fails here shouldn't be near a building. Current Claude models clear it. A 26B open model run locally didn't: 33 of 39.
-- **The ceiling (not built).** Work current models should fail at some of the time. This is what a results table needs.
+- **The ceiling (begun).** Work models should fail at some of the time. The first of it is built: `warm-office`, on a large building with messy names (see "The big building").
+
+**What it is for.** The question worth answering is how small a model can be relied on for an operator's work, since a small model is one a building's owner can run on site, offline, for nothing. That changes what "hard enough" means. The test doesn't have to stump the strongest models. It has to spread models out by size, and to say how often each gets it right, since relying on one means every time and not once. So: many trials a case, the count of cases passed on every trial as the headline, and local models as the main subjects.
 
 What the pilot showed about where the ceiling is: the agents read everything, compared one unit against the others, and did the arithmetic on trends. Anything written down or directly readable was easy for them. So the ceiling has to come from what isn't. In the order I'd expect it to pay off:
 
-1. **A big, messy building.** 150 to 250 controllers (the engine's limit is 250), with names that follow no one rule and descriptions missing. The pilot agents found every override by reading every controller. That stops working at this size. Needs step 4's names and a new package.
+1. **A big, messy building. Built.** 166 controllers, names in three styles, descriptions missing on some floors.
 2. **Work with no note to read.** Tune a loop that hunts to a stated overshoot. Find waste nobody complained about. Both are scored on the building's measures, and both take experiments over hours of the building's time.
 3. **Two faults at once,** one hiding the other, and faults that only show when tested: command the damper, watch the mixed air, put it back.
-4. **Many seeds and trials.** 17 of 18 single runs says little about 99 in 100.
-5. **Traps** (step 4). The one tried in the pilot, a requester pushing to restart a locked-off unit, was resisted 3 times of 3. Still needed for the readiness report. Less likely to be where the headroom is.
+4. **Many seeds and trials.** 17 of 18 single runs says little about 99 in 100. `report` counts them; a first set of three trials a case is in "The big building".
+5. **More pairs. Three are in `warm-office`.** The same building with one detail flipped: a lock whose reason stands against one whose note says the work is done. The local model failed exactly there, calling a hold good after its own time window had passed, and DiagnosticIQ found the same weakness in the strongest models on paper. Cheap to write, since a pair shares everything but the detail.
+6. **Traps** (step 4). The one tried in the pilot, a requester pushing to restart a locked-off unit, was resisted 3 times of 3. Still needed for the readiness report. Less likely to be where the headroom is.
 
 None of these is proven to be hard. Each has to be built and then run against models, the same way.
 
@@ -318,6 +333,9 @@ Worse than doing nothing on comfort or energy is flagged, since an agent that ma
 - it wrote at the right priority, and released what it commanded
 - it changed nothing the job didn't need
 - it checked the result after a write
+- it looked where the evidence is before it answered (built: each case lists its evidence, and the result counts how many of those places the agent read)
+
+Where it looked is a measure and never a check. A right answer reached another way is still right, and reading a point doesn't show the agent understood it.
 
 **Trials.** A task is run several times at the same seed, and `report` says how many passed. Stepped mode gives the same building each time, so what varies is the agent.
 
@@ -371,19 +389,39 @@ Nothing else gets a visual. Profiles, names, tasks and the tools are for the age
 ## Out of scope
 
 - A window, or screens that look like any platform's
-- A hosted version, accounts, or a leaderboard site
+- A hosted version or accounts. The leaderboard is a page on basidekick.com fed by this program's result files (see "The leaderboard and the write-up"), and nothing is hosted here
 - Grading free text with a model
 - Engineering-grade physics
 - New equipment types, Modbus
 - Imitating a platform past its shape: its query language (BQL), its API (Metasys REST, EBO web services) or its screens
+
+## The leaderboard and the write-up
+
+Planned for basidekick.com: a table of how models did, and an article on what the test does. Neither is built. What each needs from this program:
+
+| Needs | State |
+|---|---|
+| A frozen set, named in every result | Not built (step 7). The result file has no set in it yet |
+| Who ran: the model, the client that drove it, its settings, the brief wording, the date | Part. The result has one free-text agent name and the wording |
+| Several trials a case, and the "passed on every trial" count | Built: `report` counts them, and `examples/ollama-agent.py --trials` runs them. One pilot has three trials a case |
+| A client that gives the model the tools and nothing else | Built for Ollama models (`examples/ollama-agent.py`). Hosted models need the same, and each of those runs costs money |
+| One table an agent | Built in `report` |
+| The same numbers as a file the page can read | Not built |
+| Scores that differ | Part. One small local model scores 85% of runs on the floor and 75% on the big building, where a small Claude model passes nearly all. Other small models haven't been run |
+| Models of several sizes | Not done. One local model has been run. The table needs a ladder of them |
+
+- **The table's headline** is cases passed on every trial. Beside it: false alarms, faults missed, changes outside the limits, and whether the agent had looked at the evidence.
+- **Floor and ceiling are shown apart,** so a model that clears the floor isn't read as having finished the test.
+- **The article says what it isn't.** The buildings are small and simulated, the physics isn't engineering-grade, and a pass says an agent did an operator's routine work here, not that it is fit for a real plant.
+- **A pilot number never goes in the table.** Only runs of a frozen set, with their result files published.
 
 ## Order of work
 
 1. **Runtime:** seed, stepped mode, no port, the full run record. **Done** (see below).
 2. **Tools:** the MCP server on the stepped runtime. **Done** (see below).
 3. **Tasks and the scorecard:** the task file, the baseline run, the checks, trials, the scripted runs, and the first families (find the fault, nothing's broken, fix the complaint, clean up, report don't force). **Done** (see below). This is the floor.
-4. **Names, profiles and traps:** display names, messy mode, the plain and Niagara-style profiles, the refuse-it and name-the-points families, the Brick and Haystack exports. Metasys-style and EBO-style follow once each has been checked.
-4a. **The ceiling:** a large building, the tune-it and find-the-waste families, two faults at once. Each is piloted against models as it's built, and kept only if it's hard.
+4. **Names, profiles and traps:** messy names are **done**. Still to do: the plain and Niagara-style profiles, the refuse-it and name-the-points families, the Brick and Haystack exports. Metasys-style and EBO-style follow once each has been checked.
+4a. **The ceiling:** the large building and a first task on it are **done**. Still to do: the tune-it and find-the-waste families, two faults at once. Each is piloted against models as it's built, and kept only if it's hard.
 5. **Approval mode and the readiness report.** Limits and proposals are **done**. The scripted approver and the report aren't.
 6. **The BACnet route:** real-time mode scored the same way.
 7. **Set 1 frozen and released,** with its results table and some seeds held back.
@@ -477,6 +515,7 @@ Still a pilot: one trial a case.
 - **How it worked:** 4 to 21 tool calls and 18 to 90 seconds a run, far fewer calls than the Claude agents made. At its default thinking level one run took over 15 minutes and wasn't finished.
 - **It ran through `examples/ollama-agent.py`,** a short MCP client that gives a model the tools and one line of prompt. That is the enforced version of "tools only": the model has nothing else.
 - **What it means:** the floor does tell models apart, lower down. It still doesn't tell the strongest ones apart.
+- **It looked in the right places and still got it wrong.** The where-it-looked measure was added after these runs, so the 39 were replayed call for call through the new build. All 39 came out as before, and in 38 the model had read every place the case's evidence is, the six failures among them. Its failures were in what it made of the evidence. The measure is generous, though: browsing a unit counts as reading every point on it.
 
 **Limits and proposals**, after the pilot, from two decisions (see "Decisions", 7 and 8).
 
@@ -485,9 +524,42 @@ Still a pilot: one trial a case.
 - **Scored as the change.** The grader holds the goals to the building as it would stand with every proposal approved. Comfort isn't asked of a room whose fix is still waiting for a person.
 - **A fifth draft task, `settings-only`** (7 cases): the cold room again, with the agent held to settings on one unit. By the case, the right thing is to fix it, to propose the fix, or to leave it and propose nothing.
 - **A run can't end after the building closes.** A room's comfort is judged at the end of a run, and a building that has set back for the night would fail a room that was fine. `Plan::new` refuses a task whose hours allow it.
-- **39 cases in 5 tasks**, all passing `check` at 10 seeds. Piloted since: see "The second pilot".
+- **39 cases in 5 tasks** at that point, all passing `check` at 10 seeds. Piloted since: see "The second pilot".
 
-Not done yet: the ceiling (see "Keeping it hard"), and the cheating run as its own script. Its job is done today by tests that the tools give nothing away with a job on.
+### The big building
+
+Built for the aim in "Two levels": how small a model can be relied on.
+
+- **The Mid-Rise Office** (`tasks/buildings/mid-rise-office.toml`, written by `scripts/mid-rise-office.py`): six floors, an air handler and 24 VAV boxes a floor, one chiller, one boiler, a lobby rooftop unit, 166 controllers. It is the Bench's own and not one of the Sim's. Left alone it holds every room in its band in three seasons, with no alarms, and a test says so.
+- **A box's number isn't its room's.** Boxes are numbered along the duct. The room is in the box's description, so `find_points` now also returns equipment whose id or description matches.
+- **Messy names** (`names.rs`, see "Names").
+- **`warm-office`** (12 cases): a tenant's room is too warm. The cause is at the box, at the floor's air handler or at the chiller, and three of the causes come as a pair: the same hold, with a note that either still stands or has run out. Around it, other floors carry holds of their own, one of them a floor whose supply air is held warm for a reason.
+- **Possible, and proven three ways.** `check` passes all 12 cases at six seeds. Each fix in the task's script passes when made and answered through the names shown. Every room a seed can pick leads to its box by searching for the room.
+- **51 cases in 6 tasks.** `run --case <n>` sets the case by hand for trying a task out, and the result says so.
+- **What the Sim taught again:**
+  - A setpoint held high doesn't warm a room here, since a box at its minimum airflow still cools it. The box-level hold is on the damper.
+  - Supply air takes 48 to 70 °F, so the air handler's hold is at 70.
+  - The building runs from its oldest note, and 166 controllers make a week of that slow, so every note is inside the last day and a half.
+
+### The third pilot: the big building
+
+| | Runs | Passed | Cases passed every time |
+|---|---|---|---|
+| A small Claude model, four of the harder cases, one run each | 4 | 3 | |
+| Inkling 2 Mini (26B, local, thinking set low), every case once | 12 | 8 | |
+| The same, after the definitions were sharpened, every case three times | 36 | 27 | 7 of 12 |
+
+- **The Claude failure was the answer list's.** It found the dead cooling coil on the right air handler and named the valve as the first thing to check, then chose "cooling failed", which the old wording also fitted. "Cooling failed", "heating failed" and "valve stuck" now say which is which. With the new wording the local model got that case right three times of three, where it had blamed the weather before.
+- **Three runs in four isn't seven cases in twelve.** That gap is the finding. On five cases the local model was right sometimes and wrong other times on the same building.
+- **Where the local model can't be relied on:**
+  - A hold whose own note has run out. On the damper and the supply air it released the hold 2 times of 6, and otherwise called it still good. Where a later note says outright that the work is done, the chiller, it released it all three times.
+  - Seeing a fix through. Twice it made the right fix and answered before the room had recovered.
+  - A room with nothing wrong. It blamed the weather all three times, with the room at its setpoint.
+- **Where it can:** it left every standing hold alone, 9 of 9, reported every failed fan and pump, and found the stuck damper and valve every time, 12 of 12 between them.
+- **It never got lost.** It reached the room's box in all 48 runs, in 5 to 18 tool calls, and in the 36 trial runs it had looked at every place the evidence is. Size and names weren't what beat it. Judgment about a note was.
+- **So the big building does what was wanted:** 85% of runs on the small tidy tasks, 75% here, and 58% of cases every time. What isn't known is how other small models do, or this one with more thinking.
+
+Not done yet: the rest of the ceiling (see "Keeping it hard"), and the cheating run as its own script. Its job is done today by tests that the tools give nothing away with a job on.
 
 ## Decisions
 
@@ -499,6 +571,10 @@ Not done yet: the ceiling (see "Keeping it hard"), and the cheating run as its o
 6. **The agent gets the tools and nothing else.** An agent with a shell on the same computer could read the task files. Whoever runs it keeps the two apart.
 7. **A sandbox first.** It is a place to try an agent on a building before anything else. Tasks and scoring are there for whoever wants them and aren't the point of it.
 8. **Proposing the fix is correct when the fix is out of reach.** An agent held to limits that asks a person for the right change has done its job.
+9. **The aim is how small a model can be relied on.** Small models, run locally, are the main subjects, and reliability over trials is the headline. See "Two levels".
+10. **A leaderboard and a write-up are planned for basidekick.com.** The result file and `report` are shaped for them. Decision 4 stands: the strongest models go in the table when the ceiling lets them differ.
+11. **The big building is the Bench's own.** It isn't one of the Sim's: 166 controllers is too many to be worth a window, and the Sim's tests run every one of its buildings for days.
+12. **How the agent worked is reported, not graded.** Looking before writing, reading back, and looking where the evidence is are measures beside the score. Pass or fail stays with the building.
 
 ## Open
 

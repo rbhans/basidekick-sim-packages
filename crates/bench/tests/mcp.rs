@@ -494,6 +494,14 @@ fn a_run_writes_its_result_and_exits_by_whether_it_passed() {
     assert_eq!(result["seed"], 4);
     assert_eq!(result["answer"]["finding"], "nothing-wrong");
     assert!(result["measures"]["left_alone"].is_object());
+    // it answered without reading anything, and the result says so
+    assert!(
+        result["measures"]["places_the_evidence_is"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    assert_eq!(result["measures"]["of_those_looked_at"], 0);
     let passed = result["passed"].as_bool().unwrap();
     assert_eq!(passed, result["case"]["finding"] == "nothing-wrong");
     // 0 for a pass, 2 for a run that failed its checks
@@ -534,10 +542,13 @@ fn a_run_writes_its_result_and_exits_by_whether_it_passed() {
         .unwrap();
     assert!(report.status.success());
     let table = String::from_utf8(report.stdout).unwrap();
-    assert!(table.contains("tidy-up"), "{table}");
+    // one table an agent, since two agents' runs aren't trials of each other
+    assert!(table.starts_with("lazy\n"), "{table}");
+    let silent = table.split("\nsilent\n").nth(1).expect(&table);
+    assert!(silent.contains("tidy-up"), "{silent}");
     assert!(
-        table.contains("Passed on every trial:       0 of 1"),
-        "{table}"
+        silent.contains("Passed on every trial:       0 of 1"),
+        "{silent}"
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }

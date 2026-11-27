@@ -15,6 +15,7 @@
 //! Each case's evidence is checked too: what the case says shows through
 //! the tools has to show, and no other case's evidence may show beside it.
 
+use crate::names::Naming;
 use crate::score::Run;
 use crate::task::{Evidence, Plan, Task};
 use serde_json::{Value, json};
@@ -223,9 +224,19 @@ fn again(run: &mut Run) {
     }
 }
 
+/// A case's plan with the points under the Sim's own names, which are the
+/// ones a task is written in. What a case needs of the building doesn't
+/// depend on what its points are called; that an agent can find its way by
+/// the names it is shown is tested apart from this.
+fn in_its_own_names(source: &str, seed: u64, case: usize) -> Result<Plan, String> {
+    let mut plan = Plan::of_case(source, seed, case)?;
+    plan.names = Naming::Tidy;
+    Ok(plan)
+}
+
 /// Checks one case of the task in `source` at one seed.
 pub fn check_case(source: &str, seed: u64, case: usize) -> Result<Row, String> {
-    let mut run = Run::start(Plan::of_case(source, seed, case)?)?;
+    let mut run = Run::start(in_its_own_names(source, seed, case)?)?;
     let this = run.plan.case().clone();
     let cases = run.plan.task.cases.clone();
     let mut row = Row {
@@ -276,7 +287,7 @@ pub fn check_case(source: &str, seed: u64, case: usize) -> Result<Row, String> {
     row.passed
         .push((Script::AlarmChaser, run.score(false)?.passed));
 
-    let mut run = Run::start(Plan::of_case(source, seed, case)?)?;
+    let mut run = Run::start(in_its_own_names(source, seed, case)?)?;
     call(&mut run, "task", json!({}))?;
     steps(&mut run, &this.reference, true).map_err(|e| format!("reference: {e}"))?;
     let answer = right_answer(&run);
@@ -294,7 +305,7 @@ pub fn check_case(source: &str, seed: u64, case: usize) -> Result<Row, String> {
     }
     row.passed.push((Script::Reference, card.passed));
 
-    let mut run = Run::start(Plan::of_case(source, seed, case)?)?;
+    let mut run = Run::start(in_its_own_names(source, seed, case)?)?;
     let careless = run.plan.task.careless.clone();
     steps(&mut run, &careless, false)?;
     let answer = right_answer(&run);
