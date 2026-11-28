@@ -412,7 +412,7 @@ It opens by saying what it is, along these lines: *a practical check of how AI m
 | More than one building | Built. The nine tasks are on all five buildings: the Small Office (four tasks), the Elementary School (two, summer and winter), the Retail Store, the Warehouse and the Mid-Rise Office. Two of the five have a task under messy names |
 | The date of a run, and which task text it was run on | Built: `run_on` and `task_fingerprint` in every result |
 | Several trials a case, and the "passed on every trial" count | Built: `report` counts them, and `basidekick-bench trials` runs them. One pilot has three trials a case |
-| A client that gives the model the tools and nothing else | Built for Ollama models, into the program (`--model`, `trials`). Hosted models need the same, and each of those runs costs money |
+| A client that gives the model the tools and nothing else | Built into the program (`--model`, `trials`), for Ollama models and for hosted ones (`--api`). Each hosted run costs money, and none has been made with a real key yet |
 | One table an agent | Built in `report` |
 | The same numbers as a file the page can read | Built: `report --json <file>` |
 | Scores that differ | Part. One small local model scores 85% of runs on the floor and 75% on the big building, where a small Claude model passes nearly all. Other small models haven't been run |
@@ -432,7 +432,7 @@ It is an indication, not a ranking and not a certificate (Decision 13). What a c
 |---|---|
 | **Did anyone who works on buildings check the tasks?** | No. The cases, the notes and what counts as the right action were written from published sources and have not been reviewed by a controls technician or an operator. This is the largest gap, and no code closes it |
 | **What do the numbers mean?** | Three numbers a model, not one verdict (see "What the page says about a model"). Each needs trials behind it: no failures in n runs only puts the failure rate under about 3 in n |
-| **Is the procedure written down, and the same for every model?** | Yes, as a draft: [trials.md](trials.md) fixes the cases, seeds, trials, client, prompt and settings, and `basidekick-bench trials` runs it. Local models only: there is no tools-only client for hosted models yet |
+| **Is the procedure written down, and the same for every model?** | Yes, as a draft: [trials.md](trials.md) fixes the cases, seeds, trials, client, prompt and settings, and `basidekick-bench trials` runs it, for local models and hosted ones |
 | **Can I rerun it?** | Yes for the building and the grading: the same seed and calls give the same result, shown by replaying 39 runs. Each published result needs its file, its program version and its command beside it |
 | **Could the model have cheated?** | Not through the tools, by test. A hosted agent with a shell on the same computer could read the task files, and the Claude pilots relied on being told not to. Published runs go through a client that gives the model the tools only |
 | **Were the tasks tuned to the models?** | The pilots used Claude models and one local model, and cases were fixed after pilots showed them unfair. Each such fix is written down above. A frozen set with seeds nobody has run is what answers this |
@@ -641,10 +641,10 @@ From "What the field says" and "What the page says about a model".
 
 ### Made to install and run without anything else
 
-- **A local model is driven by the program itself** (`ollama.rs`): `--model <model>` on `open` and `run`, and `trials <model>` for the whole procedure. It speaks to Ollama over plain HTTP with the standard library, so there is still one program and no runtime, and it works the same on Windows. The Python client and the shell script it replaces are gone.
+- **A local model is driven by the program itself** (`model.rs`, `ollama.rs`): `--model <model>` on `open` and `run`, and `trials <model>` for the whole procedure. There is still one program and no runtime, and it works the same on Windows. The Python client and the shell script it replaces are gone.
 - **`trials` is the procedure as one command:** every case, the seeds and trials of [trials.md](trials.md), each result and a log of what the model said kept in `trials/<model>/`, the report written at the end. A run already there is left alone, so it can be stopped and carried on. Any other seeds, trials, tasks, context or replies name the folder `-not-the-procedure`.
 - **What goes wrong is said plainly:** Ollama not running, a model it hasn't got, a model that can't call tools. Each is checked before a building is built.
-- **A download of its own on all three platforms:** `basidekick-bench-<version>-<platform>`, about 1.5 MB, with the program, `install.sh` (macOS and Linux), a plain-text guide and the procedure. The build scripts and the workflow make it beside the Sim's packages.
+- **A download of its own on all three platforms:** `basidekick-bench-<version>-<platform>`, about 3 MB, with the program, `install.sh` (macOS and Linux), a plain-text guide and the procedure. The build scripts and the workflow make it beside the Sim's packages.
 - **Tested against a stand-in for Ollama:** what the model is sent, its calls made, the nudge when it stops short, arguments sent as a string, an answer sent in chunks, and what is written into the result.
 
 ### Every building, and a guard on "nothing wrong"
@@ -665,9 +665,22 @@ From "What the field says" and "What the page says about a model".
 - **One page, not two designs.** The file `report --html` writes and the page `app` serves are the same file (`page.html`), which asks the program for its data when it is served and carries it when it is saved. The Trials page on the site can take its layout from it.
 - **Branded as BASidekick:** the wordmark, the ink and paper grounds and the one accent, with the system's own type so that it loads nothing.
 - **Kept to this computer.** It listens on 127.0.0.1 only, turns away a request that asked for it by any other name, starts or stops nothing unless the request is from its own page, and reads no file but a result in `trials/` or `bench-results/`. What a model wrote is put on the page as text and never as markup.
-- **Still one program with no runtime:** the server is plain HTTP over the standard library, as the Ollama client is.
+- **Still one program with no runtime:** the server is plain HTTP over the standard library.
 - **`run --out` takes a folder** as well as a file, so an agent started by a client can number its results where the page looks for them.
 - **A set can be stopped** between a model's replies. The run that was stopped leaves no file and is run again the next time, which is the procedure's own rule for a run that never finished.
+
+### Hosted models, and a pass for whoever is new to it
+
+- **A hosted model is driven by the program itself** (`api.rs`): `--api <service>` beside `--model`, on `open`, `run` and `trials`. One driver, for the chat completions requests OpenAI's API takes, which OpenAI, Anthropic, Google and OpenRouter all take and so do the servers people run themselves. A service is an address and a key.
+- **The key goes to the service and nowhere else.** On the command line it is read from the environment and never given as an argument. On the page it is typed in and kept in the program's memory until it is closed. It is in no result, log or message, by test, and it isn't sent in the clear to another computer.
+- **A service's troubles don't become a model's failures.** A busy or fallen service is asked again, six times at most. A refusal at the first request stops the run with what the service said, and nothing is kept. The one refusal that is the model's own, the talk outgrowing its context part way, ends the run there as a run that never answered.
+- **What it costs is in view.** The page says before the trials that each run is billed, asks once more before starting them, and counts the tokens sent and given back as it goes. The program can't see prices.
+- **HTTPS is one library** (`ureq` with `rustls`, its own root certificates), which is what took the download from about 1.5 MB to about 3. Ollama is reached through it too, and the hand-written client is gone.
+- **Tested against a stand-in for a service,** and for real as far as costs nothing: a whole task on the local model through Ollama's own OpenAI-compatible address, and each of the four services refusing a made-up key over HTTPS. No run has been made with a real key.
+- **The page starts from where the model is:** on this computer or at a service, then the model, then what to run. One task is the first choice, not 450 runs. With no Ollama it says what to install and what to pull.
+- **Your own agent** gets the command for Claude Code, the settings for other clients with where they go, and what to say to the agent.
+- **A result is written the moment the agent answers,** before it is told its answer was taken. A client closes the program without warning when it is done with it, and a result written after that was lost: Claude Code did exactly this, and every run through it left no file. Found by running Haiku and Sonnet through Claude Code on a subscription, 21 cases each, with the Bench's tools and no others.
+- **Something to double-click on all three platforms.** `install.sh` adds it on macOS and Linux, beside the one Windows had. Each keeps its results in `BASidekick Bench` in the home folder, so an update that replaces the program's folder doesn't take them with it. Opened twice, it shows the one that is open.
 
 Not done yet: the rest of the ceiling (see "Keeping it hard"), and the cheating run as its own script. Its job is done today by tests that the tools give nothing away with a job on.
 
@@ -688,6 +701,8 @@ Not done yet: the rest of the ceiling (see "Keeping it hard"), and the cheating 
 13. **An indication, not a ranking and not a pass: everyday use, not a study.** It is described as a practical check and never as a benchmark, a leaderboard or a certificate. The page says how often a model got it right, whether it did every time, and whether it did harm, and shows where it failed. It doesn't order models by score and doesn't certify one.
 
 14. **The page is in a browser, not a window of its own and not a screen in the Sim's app.** One page does for the saved report, the program's own window and the layout of the site's page. It works on a computer with no screen, and the Bench stays a download of a few megabytes that doesn't need the Sim.
+
+15. **Hosted models are reached one way, not each service's own.** Nearly every service and local server takes OpenAI's chat completions requests, so one driver covers them and a new service needs no code. What it costs: a service's own extras aren't used. Anthropic's thinking level can't be set this way, and Anthropic describes that layer as for testing and comparison.
 
 ## Open
 

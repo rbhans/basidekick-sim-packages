@@ -2,7 +2,7 @@
 //! and a run started from it and read back as a report.
 
 use bask_bench::app::{App, Options};
-use bask_bench::ollama::Model;
+use bask_bench::model::Model;
 use bask_bench::trials::Set;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -113,6 +113,15 @@ fn the_page_is_for_this_computer_and_only_it_may_start_anything() {
     assert_eq!(status, 400);
     assert!(body.contains("Ollama isn't answering"), "{body}");
     assert_eq!(get(&at, "/api/job")["what"], "");
+    // and the page is told the same when it asks what models there are, without a fault
+    let none = get(&at, "/api/models?service=ollama&host=http://127.0.0.1:1");
+    assert!(
+        none["error"]
+            .as_str()
+            .unwrap()
+            .contains("Ollama isn't answering")
+    );
+    assert_eq!(none["models"], json!([]));
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
@@ -130,7 +139,7 @@ fn a_run_started_from_the_page_shows_in_its_reports() {
             call("submit", json!({"finding": "nothing-wrong"})),
         ],
     );
-    let models = get(&at, &format!("/api/ollama?host={host}"));
+    let models = get(&at, &format!("/api/models?service=ollama&host={host}"));
     assert_eq!(models["version"], "0.0.0");
     assert_eq!(models["models"][0]["name"], "tiny");
     assert_eq!(models["models"][0]["calls_tools"], true);
@@ -156,6 +165,9 @@ fn a_run_started_from_the_page_shows_in_its_reports() {
     assert_eq!(job["running"], false, "{job}");
     assert_eq!(job["error"], Value::Null, "{job}");
     assert_eq!(job["n"], 1);
+    assert_eq!(job["served_by"], "Ollama 0.0.0");
+    assert_eq!(job["hosted"], false);
+    assert_eq!(job["tokens"], json!({"sent": 100, "given": 10}));
     assert!(
         job["lines"][1].as_str().unwrap().contains("PASSED"),
         "{job}"
@@ -210,10 +222,39 @@ fn a_stopped_set_starts_nothing_more() {
     let mut steps = 0;
     let ended = set.run(&dir, &mut |_| steps += 1).unwrap();
     assert!(ended.stopped && ended.files.is_empty() && steps == 0);
-    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+    assert!(!dir.exists(), "a set that kept nothing leaves no folder");
 
     // and one that names a task there isn't runs nothing at all
     set.only = Some(vec!["no-such-task".into()]);
     assert!(set.run(&dir, &mut |_| {}).unwrap_err().contains("no task"));
-    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(!dir.exists());
+}
+
+/// Opened by a double-click, the program is given `~/` for a folder on any
+/// platform: it finds the home folder itself, and makes the folder.
+#[test]
+fn the_page_keeps_its_results_in_a_folder_of_the_home_folder() {
+    use std::io::{BufRead, BufReader};
+    let home = std::env::temp_dir().join(format!("bask-bench-home {}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let mut app = std::process::Command::new(env!("CARGO_BIN_EXE_basidekick-bench"))
+        .args(["app", "--folder", "~/Kept Here", "--port", "0"])
+        .args(["--browser", "no"])
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut said = BufReader::new(app.stderr.take().unwrap()).lines();
+    let open = said.next().unwrap().unwrap();
+    let kept = said.next().unwrap().unwrap();
+    app.kill().unwrap();
+    app.wait().unwrap();
+    assert!(
+        open.starts_with("BASidekick Bench is open at http://localhost:"),
+        "{open}"
+    );
+    assert!(kept.contains("Kept Here"), "{kept}");
+    assert!(home.join("Kept Here").is_dir());
+    std::fs::remove_dir_all(&home).unwrap();
 }

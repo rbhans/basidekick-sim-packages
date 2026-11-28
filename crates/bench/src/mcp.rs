@@ -37,28 +37,40 @@ pub struct Server<'a> {
     pub name_from_client: bool,
 }
 
+/// The messages on an input, one a line, until it ends. Blank lines are
+/// passed over.
+pub fn messages(mut input: impl BufRead) -> impl Iterator<Item = io::Result<String>> {
+    std::iter::from_fn(move || {
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            match input.read_until(b'\n', &mut line) {
+                Ok(0) => return None,
+                Err(e) => return Some(Err(e)),
+                Ok(_) => {}
+            }
+            let text = String::from_utf8_lossy(&line);
+            if !text.trim().is_empty() {
+                return Some(Ok(text.trim().to_string()));
+            }
+        }
+    })
+}
+
 fn error(id: Value, code: i64, message: impl Into<String>) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message.into()}})
 }
 
 impl Server<'_> {
     /// Answers messages until the input ends.
-    pub fn serve(&mut self, mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
-        let mut line = Vec::new();
-        loop {
-            line.clear();
-            if input.read_until(b'\n', &mut line)? == 0 {
-                return Ok(());
-            }
-            let text = String::from_utf8_lossy(&line);
-            if text.trim().is_empty() {
-                continue;
-            }
-            if let Some(reply) = self.answer(text.trim()) {
+    pub fn serve(&mut self, input: impl BufRead, mut output: impl Write) -> io::Result<()> {
+        for line in messages(input) {
+            if let Some(reply) = self.answer(&line?) {
                 writeln!(output, "{reply}")?;
                 output.flush()?;
             }
         }
+        Ok(())
     }
 
     /// The reply to one line, or None when it wants none.

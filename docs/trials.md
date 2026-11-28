@@ -21,18 +21,20 @@ Each run is `basidekick-bench run <task> --seed <seed> --case <case>`. The case 
 
 ## How a model is given the job
 
-- **The model gets the tools and nothing else.** No shell, no files, no web, no other tools. For a local model the program does this itself: `basidekick-bench trials` talks to the model through Ollama and hands it the building's tools, with no other program between.
+- **The model gets the tools and nothing else.** No shell, no files, no web, no other tools. The program does this itself: `basidekick-bench trials` talks to the model, through Ollama for a local one or through its service for a hosted one, and hands it the building's tools with no other program between.
 - **The prompt is fixed.** One sentence: *"You are at the operator's workstation of a building's automation system. The tools are all you have. Call task to read your job, do it, then call submit."* If the model stops without answering, it is told *"Carry on with the tools. When you have finished, call submit."*, three times at most.
 - **Nothing about buildings is added.** No hints, no examples, no description of the points. What the model knows about the building comes through the tools.
-- **The settings are stated.** Context of 65,536 tokens, 80 replies at most. Thinking is the model's own default, or a level that is named in the row. A model run at two thinking levels is two rows.
-- **All of this is written into each result:** the model, its size and quantization as Ollama gives them, the settings and every prompt.
+- **The settings are stated.** 80 replies at most. A local model is given a context of 65,536 tokens, and a hosted one has whatever its service gives it. Thinking is the model's own default, or a level that is named in the row. A model run at two thinking levels is two rows.
+- **A hosted model is run as its service runs it.** The service is sent the model's name, the tools and the talk so far. No temperature and no limit on a reply are set. A thinking level goes as `reasoning_effort`, which Anthropic's service ignores when reached this way.
+- **All of this is written into each result:** the model, what serves it, the settings and every prompt. For a local model, its size and quantization as Ollama gives them. For a hosted one, the model its service says answered, where that differs from the name asked for.
 
-A hosted model has to meet the same rule, tools only, and no client for that has been written yet. A hosted model run through an agent that has a shell isn't a Trials run.
+A model run through an agent that has a shell isn't a Trials run, hosted or not: the agent could read the tasks.
 
 ## What counts and what doesn't
 
 - **Every run started is kept.** A run that fails, runs out of time or never answers is a result. Nothing is rerun to get a better one.
-- **One exception:** a run that leaves no result file, because the model's server stopped or the computer did, is run again. It never produced a result to keep.
+- **One exception:** a run that leaves no result file, because the model's server stopped or the computer did, is run again. It never produced a result to keep. A hosted service that is busy or falls over is asked again up to six times before a run is given up this way.
+- **A model that runs out of context part way has its run end there.** The service refuses to take more, and the run is kept as one that never answered. The same refusal at the first request is a setting to put right, and nothing is kept.
 - **A setting changed part way is a new row.** The whole set is run under one set of settings.
 
 ## Running it
@@ -41,11 +43,14 @@ A hosted model has to meet the same rule, tools only, and no client for that has
 ollama pull <model>
 basidekick-bench trials <model>                # the model's default thinking
 basidekick-bench trials <model> --think low    # or a named level
+
+export OPENROUTER_API_KEY=<your key>           # a hosted model: its service's key
+basidekick-bench trials <model> --api openrouter
 ```
 
-`basidekick-bench app` does the same from a page in a browser: pick the model, start the trials, and read the report there.
+`basidekick-bench app` does the same from a page in a browser: say where the model is, pick it, start the trials, and read the report there.
 
-It needs Ollama running and nothing else. It writes one result file a run to `trials/<model>/`, with a log of what the model said beside each, picks up where it stopped if interrupted, and ends by writing `report.json`. On one computer the 450 runs take some hours.
+A local model needs Ollama running and nothing else. A hosted one needs its service's key, and the service bills each of the 450 runs. It writes one result file a run to `trials/<model>/`, with a log of what the model said beside each, picks up where it stopped if interrupted, and ends by writing `report.json`. On one computer the 450 runs take some hours.
 
 Changing the seeds, the trials, the tasks, the context or the replies (`--seeds`, `--trials`, `--tasks`, `--context`, `--replies`) makes it something other than this procedure, and the folder is named `...-not-the-procedure` so it can't be mistaken for one.
 

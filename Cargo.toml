@@ -20,6 +20,9 @@ toml = "0.8"
 serde_json = { version = "1", features = ["preserve_order"] }
 chrono = "0.4"
 anyhow = "1"
+# HTTPS for the Bench's models, with its own TLS and root certificates: no
+# system library to find, on any of the three platforms
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [profile.dev.package."*"]
 opt-level = 2

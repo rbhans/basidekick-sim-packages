@@ -1,21 +1,27 @@
 //! The Bench in a browser window.
 //!
 //! `basidekick-bench app` serves one page to this computer and nothing
-//! else: a model picked and run from it, the reports, and the settings for
-//! a person's own agent. The page is the same one `report --html` writes
+//! else: a model picked and run from it, on this computer or at a hosted
+//! service, the reports, and the settings for a person's own agent. The page is the same one `report --html` writes
 //! out as a file, so there is one design and not two.
 //!
 //! It listens on this computer only, answers only a browser that asked for
 //! it by this computer's name, and changes nothing unless the request came
 //! from its own page. It is plain HTTP/1.1 over the standard library, one
 //! request a connection: the program stays one file with no runtime.
+//!
+//! A service's key typed into the page is kept in the program's memory
+//! until it is closed. It is sent to the service it was typed for and
+//! nowhere else: not to the page again, and not to any file.
 
-use crate::ollama::{self, Model};
+use crate::model::{Key, Model, Used};
 use crate::report;
 use crate::score::summary;
 use crate::task::{BUILTIN, Plan, Wording};
 use crate::trials::{self, SEEDS, Set, TRIALS};
+use crate::{api, http, ollama};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -51,6 +57,8 @@ struct State {
     folder: PathBuf,
     ollama: String,
     job: Mutex<Job>,
+    /// The keys typed into the page, each under its service's address.
+    keys: Mutex<HashMap<String, Key>>,
 }
 
 /// The one run or set the page has started. One goes at a time: two models
@@ -60,6 +68,10 @@ struct Job {
     /// `trials` or `run`. Empty before anything has been started.
     what: String,
     model: String,
+    /// What serves the model: `Ollama`, or a service's server.
+    served_by: String,
+    /// Whether the service charges for what it is sent.
+    hosted: bool,
     task: String,
     /// Where its results go, as the reports name it: `trials/<name>`.
     set: String,
@@ -70,12 +82,18 @@ struct Job {
     stopped: bool,
     error: Option<String>,
     stop: Arc<AtomicBool>,
+    used: Arc<Used>,
 }
 
 impl Job {
     fn json(&self) -> Value {
         json!({
             "what": self.what, "model": self.model, "task": self.task, "set": self.set,
+            "served_by": self.served_by, "hosted": self.hosted,
+            "tokens": {
+                "sent": self.used.sent.load(Ordering::Relaxed),
+                "given": self.used.given.load(Ordering::Relaxed),
+            },
             "n": self.n, "of": self.of, "lines": self.lines,
             "running": self.running, "stopped": self.stopped, "error": self.error,
             "stopping": self.running && self.stop.load(Ordering::SeqCst),
@@ -136,13 +154,12 @@ impl App {
     pub fn open(options: Options) -> Result<App, String> {
         let folder = std::path::absolute(&options.folder)
             .map_err(|e| format!("{}: {e}", options.folder.display()))?;
-        if !folder.is_dir() {
-            return Err(format!("{} isn't a folder", folder.display()));
-        }
+        // a folder asked for by name is made if it isn't there yet
+        std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let listener = TcpListener::bind(("127.0.0.1", options.port)).map_err(|e| {
             if e.kind() == std::io::ErrorKind::AddrInUse {
                 format!(
-                    "port {0} is taken: the Bench may be open already, at http://localhost:{0}. `--port <n>` picks another.",
+                    "port {0} is taken by another program. `--port <n>` picks another.",
                     options.port
                 )
             } else {
@@ -155,6 +172,7 @@ impl App {
                 folder,
                 ollama: options.ollama,
                 job: Mutex::default(),
+                keys: Mutex::default(),
             }),
         })
     }
@@ -174,6 +192,17 @@ impl App {
             });
         }
     }
+}
+
+/// Where the Bench is open already on this computer, if it is: a second
+/// one started on the same port has only to show the first.
+pub fn open_already(port: u16) -> Option<String> {
+    let url = format!("http://localhost:{port}");
+    let home = http::request("GET", &format!("{url}/api/home"), None, None, http::A_LOOK).ok()?;
+    home.json()["program"]
+        .as_str()
+        .is_some_and(|p| p.starts_with("basidekick-bench"))
+        .then_some(url)
 }
 
 /// `%41` and `+` as a browser writes them in a query.
@@ -319,10 +348,22 @@ impl State {
                 save_as: None,
             }),
             ("GET", "/api/home") => data(self.home()?),
-            ("GET", "/api/ollama") => {
-                let host = request.value("host")?.trim_end_matches('/');
-                data(ollama::models(host).map_err(|e| (502, e))?)
-            }
+            ("GET", "/api/models") => data(match request.value("service")? {
+                "ollama" => {
+                    let host = request.value("host")?.trim_end_matches('/');
+                    ollama::models(host).unwrap_or_else(|e| json!({"error": e, "models": []}))
+                }
+                _ => {
+                    let url = api::address(request.value("url")?).map_err(|e| (400, e))?;
+                    let (key, from) = self.key(&url);
+                    let mut listed = api::models(&url, key.as_ref())
+                        .unwrap_or_else(|e| json!({"error": e, "models": []}));
+                    listed["key"] = json!(from);
+                    listed["key_in"] = json!(api::key_in(&url));
+                    listed["server"] = json!(http::server(&url));
+                    listed
+                }
+            }),
             ("GET", "/api/sets") => data(json!({"sets": self.sets()})),
             ("GET", "/api/report") => {
                 let set = request.value("set")?;
@@ -374,6 +415,17 @@ impl State {
                     .map_err(|e| (400, format!("the request wasn't JSON: {e}")))?;
                 match path {
                     "/api/start" => data(self.start(&body)?),
+                    "/api/key" => {
+                        let text = |key: &str| body[key].as_str().unwrap_or_default().trim();
+                        let url = api::address(text("url")).map_err(|e| (400, e))?;
+                        let mut keys = self.keys.lock().unwrap_or_else(|e| e.into_inner());
+                        match text("key") {
+                            "" => keys.remove(&url),
+                            key => keys.insert(url.clone(), Key::new(key)),
+                        };
+                        drop(keys);
+                        data(json!({"key": self.key(&url).1}))
+                    }
                     "/api/stop" => {
                         let job = self.job();
                         if job.running {
@@ -385,6 +437,24 @@ impl State {
                 }
             }
             _ => Err((404, "there's nothing there".into())),
+        }
+    }
+
+    /// The key a service is sent, and where it is from: `typed` into the
+    /// page, `kept` in the environment the program was started in, or `none`.
+    fn key(&self, url: &str) -> (Option<Key>, &'static str) {
+        let typed = self
+            .keys
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(url)
+            .cloned();
+        match typed {
+            Some(key) => (Some(key), "typed"),
+            None => match api::key_from(api::key_in(url)) {
+                Some(key) => (Some(key), "kept"),
+                None => (None, "none"),
+            },
         }
     }
 
@@ -423,6 +493,9 @@ impl State {
             "folder": self.folder,
             "results": self.folder.join("bench-results"),
             "ollama": self.ollama,
+            "services": api::KNOWN.iter().map(|k| json!({
+                "id": k.id, "name": k.name, "url": k.url, "key_in": k.key_in, "keys_at": k.keys_at,
+            })).collect::<Vec<_>>(),
             "procedure": {
                 "seeds": SEEDS, "trials": TRIALS, "context": usual.context,
                 "replies": usual.replies, "runs": cases * SEEDS.len() * TRIALS as usize,
@@ -501,16 +574,38 @@ impl State {
                 "A run is going already. Stop it, or wait for it to end.".into(),
             ));
         }
-        let mut model = Model::new(text("model").ok_or((400, "pick a model".to_string()))?);
-        model.host = text("host")
-            .unwrap_or(&self.ollama)
-            .trim_end_matches('/')
-            .to_string();
+        let name = text("model").ok_or((400, "pick a model".to_string()))?;
+        let mut model = match text("service") {
+            Some("api") => {
+                let url = text("url").ok_or((400, "pick a service".to_string()))?;
+                let url = api::address(url).map_err(|e| (400, e))?;
+                let key = self.key(&url).0;
+                if let (None, Some(known)) = (&key, api::known(&url)) {
+                    return bad(format!(
+                        "{} needs a key. Paste yours in above, or start the program with it in {}.",
+                        known.name, known.key_in
+                    ));
+                }
+                Model::hosted(name, &url, key)
+            }
+            _ => {
+                let mut model = Model::new(name);
+                model.host = text("host")
+                    .unwrap_or(&self.ollama)
+                    .trim_end_matches('/')
+                    .to_string();
+                model
+            }
+        };
         model.think = text("think").map(String::from);
         let stop = Arc::new(AtomicBool::new(false));
         model.stop = Some(stop.clone());
         let about = model.about().map_err(|e| (400, e))?;
         let name = model.seat_name();
+        let used = model.used.clone();
+        let hosted =
+            model.service == crate::model::Service::Api && !http::this_computer(&model.host);
+        let served_by = about["served_by"].as_str().unwrap_or_default().to_string();
         let work: Work;
         *job = match text("what") {
             Some("trials") => {
@@ -618,6 +713,9 @@ impl State {
             _ => return bad("what to run is trials or run"),
         };
         job.model = name;
+        job.served_by = served_by;
+        job.hosted = hosted;
+        job.used = used;
         job.stop = stop;
         job.running = true;
         let started = job.json();

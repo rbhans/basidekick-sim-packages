@@ -14,7 +14,7 @@ Every push builds all three platforms in GitHub Actions (`.github/workflows/buil
 | Windows 10/11 (x64) | `basidekick-sim-<version>-windows-x86_64.zip` with `BASidekick Building Sim.exe` | It's unsigned: SmartScreen → **More info** → **Run anyway**. Allow it through Windows Firewall on private networks, or BACnet requests never reach it. |
 | Linux (x86_64; `scripts/build-linux.sh` also builds on aarch64) | `basidekick-sim-<version>-linux-x86_64.tar.gz` | `./install.sh` puts it in `~/.local/bin` with a desktop launcher. The app needs X11 or Wayland and a Vulkan driver; `basidekick-sim-cli` needs neither. |
 
-**BASidekick Bench**, the building with no window for AI agents (below), is a download of its own beside those: `basidekick-bench-<version>-<platform>`, one program of about 1.5 MB with an installer and a plain-text guide. On macOS and Linux, `./install.sh` puts it in `~/.local/bin`. On Windows, run `basidekick-bench.exe` from where you put it. It needs nothing else, and Ollama only if a local model is to take the seat.
+**BASidekick Bench**, the building with no window for AI agents (below), is a download of its own beside those: `basidekick-bench-<version>-<platform>`, one program of about 3 MB with an installer and a plain-text guide. On macOS and Linux, `./install.sh` puts it in `~/.local/bin` and adds a **BASidekick Bench** to double-click (in `~/Applications` on macOS, among the applications on Linux). On Windows, double-click **Open BASidekick Bench** in the folder. Either opens it as a page in your browser. It needs nothing else: Ollama only if a local model is to take the seat, and a service's key only if a hosted one is.
 
 ### Building it yourself
 
@@ -280,7 +280,7 @@ For a job with a known answer and a score, `run` takes a task in place of a buil
 |---|---|
 | `run <task>` | Gives the agent a job, and scores what it did when it submits or its time runs out |
 | `open <building>` | The sandbox: a building and the tools, with no job |
-| `trials <model>` | A local model through every case of every task, several times each |
+| `trials <model>` | A model through every case of every task, several times each |
 | `list` | The tasks and their cases |
 | `check` | Proves the tasks: every case solvable, every shortcut failing |
 | `report <files or folders>` | Adds result files up, an agent at a time: how often it got it right, whether it did every time, and whether it did harm. `--html <file>` writes them as one page |
@@ -307,7 +307,7 @@ For a job with a known answer and a score, `run` takes a task in place of a buil
 - **It shows what a front end shows.** A controller off the network reads as down and nothing more, and nothing says what was planted.
 - **Every change is journaled** with the agent's name, the building's time and the reason given.
 
-**A local model** can take the seat with nothing else installed. With [Ollama](https://ollama.com) running and a model that can call tools, `--model` puts it in the seat in place of serving the tools to a client:
+**A model** can take the seat with no client between it and the building: `--model` puts it there in place of serving the tools. A local one needs [Ollama](https://ollama.com) running and a model that can call tools:
 
 ```bash
 basidekick-bench open small-office --model <model>     # look round, and say what it finds
@@ -315,15 +315,32 @@ basidekick-bench run too-cold --model <model>          # a job, scored
 basidekick-bench trials <model>                        # every case of every task
 ```
 
+A hosted one needs `--api` and the service's key in its usual environment variable:
+
+```bash
+export OPENAI_API_KEY=<your key>
+basidekick-bench run too-cold --model <model> --api openai
+basidekick-bench trials <model> --api openrouter       # 450 runs, billed by the service
+```
+
+`--api` takes `openai`, `anthropic`, `gemini` or `openrouter`, or the address of any server that takes OpenAI's chat completions requests, such as LM Studio's `http://localhost:1234/v1`. That one way of speaking is what nearly every service and local server has in common, so there is one driver for all of them.
+
+- **The key** is read from the environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `BENCH_API_KEY` for an address; `--key-env` names another). It is never given on the command line, and it goes to the service and nowhere else: not into a result, a log or anything printed.
+- **What the service is sent** is the model's name, the tools and the talk so far. No temperature and no limit on a reply are set, so a model is run as its service runs it. `--think` goes as `reasoning_effort`. Anthropic is reached through its OpenAI-compatible layer, which ignores that setting.
+- **A service that is busy or falls over is asked again,** up to six times, a little later each time. One that refuses (a wrong key, no such model) is said plainly before anything is kept.
+- **Hosted runs cost money.** The program can't see prices. It counts the tokens sent and given back, which is what a service bills by.
+
+Only Ollama and the refusals of the four services have been run for real: no run has been made with a real key yet.
+
 `trials` runs a model through all 75 cases the way [docs/trials.md](docs/trials.md) lays down: the same seeds, trials, prompt and settings for every model, with every result kept in `trials/<model>/` and added up at the end. Stopped part way, it carries on where it was. `report` says how often the model got it right, whether it did every time, and whether it did harm.
 
 **In a browser,** for whoever would sooner not use a terminal: `basidekick-bench app` opens a page at `http://localhost:7411` with three parts.
 
-- **Run a model:** pick one of the models Ollama has, then one task or the whole of the trials. It shows the runs as they finish, and can be stopped and carried on.
+- **Run a model:** say where the model is (on this computer through Ollama, or at a hosted service with your key), pick it, then run one task or the whole of the trials. It shows the runs as they finish and the tokens used, and can be stopped and carried on. A key typed into the page is kept in the program's memory until it is closed, and is sent to its service and nowhere else.
 - **Reports:** the three numbers for each model, the runs it got wrong sorted by what went wrong, and every run opening to its job, its answer, each check, each call and what the model said. A report saves as one page to keep or send, the same one `report --html` writes.
-- **Your own agent:** pick a building or a task and any limits, and copy the settings for an MCP client.
+- **Your own agent:** pick a building or a task and any limits, and copy the command for Claude Code or the settings for any other MCP client, with what to say to it.
 
-The page is served to this computer only and loads nothing from the internet. Results stay in `trials/` and `bench-results/` in the folder it was started in, or the one `--folder` names.
+The page is served to this computer only and loads nothing from the internet. Results stay in `trials/` and `bench-results/` in the folder it was started in, or the one `--folder` names. Opened by a double-click, that folder is `BASidekick Bench` in your home folder. Started a second time, it shows the one that is open.
 
 **A task** (`tasks/*.toml`) is one brief, such as "the open office is too cold", over several cases the seed picks from: a failed part, a command someone left on, a unit a service tech locked off, or nothing wrong. Each calls for something different: fix it, report it and leave it, or say nothing's wrong. Around it the building has other holds and old alarms that aren't the answer.
 

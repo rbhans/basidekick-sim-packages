@@ -1,10 +1,10 @@
-//! A local model through tasks, with every result kept.
+//! A model through tasks, with every result kept.
 //!
 //! [`Set`] is the whole of it: every case of every task, at each seed,
 //! several times each, the same way every time (docs/trials.md). [`one`]
 //! is a single run. Both are what the command line and the page start.
 
-use crate::ollama::{Model, seat};
+use crate::model::{Model, seat};
 use crate::score::{Run, summary};
 use crate::task::{BUILTIN, Plan, Wording};
 use serde_json::Value;
@@ -124,6 +124,13 @@ impl Set {
     /// set that was stopped carries on where it was. A run a person stops
     /// part way leaves no file, and is run again the next time.
     pub fn run(&self, dir: &Path, each: &mut dyn FnMut(Step)) -> Result<Ended, String> {
+        let ended = self.run_into(dir, each);
+        // a set that kept nothing leaves no folder behind to look like one
+        let _ = std::fs::remove_dir(dir);
+        ended
+    }
+
+    fn run_into(&self, dir: &Path, each: &mut dyn FnMut(Step)) -> Result<Ended, String> {
         let tasks = self.tasks()?;
         let of = self.runs()?;
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;

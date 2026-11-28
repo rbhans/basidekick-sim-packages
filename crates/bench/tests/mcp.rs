@@ -440,6 +440,54 @@ fn converse(args: &[&str], messages: &[Value]) -> (std::process::Output, Vec<Val
     (out, replies)
 }
 
+/// A client closes the program the moment it is done with it, and gives
+/// no warning. So the result is on the disk before the agent is told its
+/// answer was taken, while the client is still there.
+#[test]
+fn a_result_is_written_before_the_agent_is_told_the_run_is_over() {
+    use std::io::{BufRead, BufReader};
+    let dir = std::env::temp_dir().join(format!("bask-bench-closed-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_basidekick-bench"))
+        .args(["run", "tidy-up", "--seed", "4", "--case", "3"])
+        .args(["--agent", "abrupt", "--out", dir.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut replies = BufReader::new(child.stdout.take().unwrap()).lines();
+    let file = dir.join("tidy-up-case3-seed4.json");
+    let call = |id: u64, name: &str, arguments: Value| {
+        request(
+            id,
+            "tools/call",
+            json!({"name": name, "arguments": arguments}),
+        )
+    };
+    writeln!(stdin, "{}", call(1, "task", json!({}))).unwrap();
+    replies.next().unwrap().unwrap();
+    assert!(!file.exists(), "nothing is kept of a run that isn't over");
+    writeln!(
+        stdin,
+        "{}",
+        call(2, "submit", json!({"finding": "nothing-wrong"}))
+    )
+    .unwrap();
+    let told: Value = serde_json::from_str(&replies.next().unwrap().unwrap()).unwrap();
+    assert!(tool_text(&told).0.contains("\"submitted\":true"), "{told}");
+    // the client is still there, and hasn't closed its end
+    let result: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(result["outcome"], "right");
+    assert_eq!(result["agent"], "abrupt");
+    // closed without a word, it leaves what it wrote
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(file.exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A whole run through the program: the job over MCP, the result file,
 /// the scorecard on stderr and the exit code, then `report` over the files.
 #[test]
@@ -888,15 +936,4 @@ fn the_program_puts_a_local_model_in_the_seat() {
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("Ollama isn't answering"));
     std::fs::remove_dir_all(&dir).unwrap();
-}
-
-#[test]
-fn an_answer_in_chunks_is_put_back_together() {
-    use bask_bench::ollama::answer;
-    let whole = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
-    assert_eq!(answer(whole).unwrap(), (200, b"{}".to_vec()));
-    let chunked = b"HTTP/1.1 404 Not Found\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n{\"a\r\n4;x=1\r\n\":1}\r\n0\r\n\r\n";
-    assert_eq!(answer(chunked).unwrap(), (404, b"{\"a\":1}".to_vec()));
-    assert!(answer(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n9\r\n{").is_err());
-    assert!(answer(b"nonsense").is_err());
 }

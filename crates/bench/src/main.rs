@@ -1,11 +1,12 @@
 //! `basidekick-bench`: a building for an AI agent to work, from a terminal.
 //! `--help` lists the commands.
 
+use bask_bench::api;
 use bask_bench::app::App;
 use bask_bench::check::{Script, check_set, check_tasks};
-use bask_bench::mcp::Server;
+use bask_bench::mcp::{self, Server};
+use bask_bench::model::Model;
 use bask_bench::names::Naming;
-use bask_bench::ollama::Model;
 use bask_bench::score::{Run, summary};
 use bask_bench::station::{May, Options, Outside, Range, Rules, Station, parse_stamp, stamp};
 use bask_bench::task::{BUILTIN, Plan, Wording};
@@ -38,9 +39,10 @@ Three ways to use it:
   program itself:
       { \"command\": \"basidekick-bench\", \"args\": [\"open\", \"small-office\"] }
 
-  A local model in the seat, with Ollama running and nothing else to install:
-      basidekick-bench open small-office --model <model>
+  A model in the seat, with nothing else between it and the building. A local one, with
+  Ollama running, or one a hosted service serves:
       basidekick-bench run too-cold --model <model>
+      basidekick-bench run too-cold --model <model> --api openai
 
   A model through every case of every task, the same way each time (docs/trials.md):
       basidekick-bench trials <model>
@@ -70,16 +72,25 @@ Commands:
 
 <task> is a built-in task's id or a task file ending in .toml.
 <building> is a built-in building's id or a package file ending in .toml.
-<model> is a model Ollama has that can call tools: `ollama list` shows them.
+<model> is a model that can call tools: one Ollama has (`ollama list` shows them), or with
+--api one a service has, by the name the service gives it.
 
 With no --model, open and run serve the tools on stdin and stdout (MCP) for a client that
 started them. With --model, the program puts that model in the seat itself:
-  --model <model>       a model Ollama is serving
+  --model <model>       the model
   --think <level>       its thinking level, where it has one (default: the model's own)
-  --host <url>          where Ollama is (default http://localhost:11434)
-  --context <tokens>    how much context it is given (default 65536)
   --replies <n>         the most replies taken from it (default 80)
   --log <file>          every message to and from it, a line of JSON each
+  For a model Ollama serves:
+  --host <url>          where Ollama is (default http://localhost:11434)
+  --context <tokens>    how much context it is given (default 65536)
+  For a model a service serves, which is billed by the service to your key:
+  --api <service>       openai, anthropic, gemini or openrouter, or the address of any server
+                        that takes OpenAI's chat completions requests, such as
+                        http://localhost:1234/v1
+  --key-env <NAME>      the environment variable the key is in (default: the service's usual
+                        one, OPENAI_API_KEY and so on, or BENCH_API_KEY for an address). A key
+                        is never given on the command line
 
 Options for run:
   --seed <n>            which building the task makes: the day, the hour, the unit and what is
@@ -114,7 +125,7 @@ Options for open:
   --outside <what>      what becomes of a change outside those: propose (the default: it isn't
                         made and waits for a person) or refuse
 
-Options for trials, beside --think, --host, --context and --replies:
+Options for trials, beside the ones for a model above:
   --out <folder>        where the results go (default trials/<model>). A run already there is
                         left alone, so a set that was stopped carries on where it was
   --seeds <list>        the seeds each case is run at (default 11,12)
@@ -126,8 +137,10 @@ Options for trials, beside --think, --host, --context and --replies:
 Options for app:
   --port <n>            the port the page is served on (default 7411)
   --folder <folder>     where trials/ and bench-results/ are kept (default: the folder it is
-                        started in)
+                        started in). It is made if it isn't there, and ~/ is your home folder
   --host <url>          where Ollama is, unless the page says otherwise
+                        A service's key is typed into the page, or read from the service's
+                        usual environment variable
   --browser <yes|no>    whether to open the page in your browser (default yes)
 
 Options for check:   --seeds <n>   seeds to try each case at (default 3)
@@ -178,18 +191,21 @@ fn subject<'a>(args: &'a [String], what: &str) -> Result<&'a str, String> {
         .ok_or(format!("{what}; --help says more"))
 }
 
-/// The options that put a local model in the seat.
-const MODEL: [&str; 6] = [
+/// The options that put a model in the seat.
+const MODEL: [&str; 8] = [
     "--model",
     "--think",
     "--host",
+    "--api",
+    "--key-env",
     "--context",
     "--replies",
     "--log",
 ];
 
-/// The model the options name, if they name one: asked of Ollama first, so
-/// a model that isn't there is said before a building is built for it.
+/// The model the options name, if they name one. A model of Ollama's is
+/// asked after first, so one that isn't there is said before a building is
+/// built for it.
 fn model(opts: &Opts, name: Option<&str>) -> Result<Option<(Model, Value)>, String> {
     let Some(name) = name.or(opts.value("--model")) else {
         return match MODEL[1..].iter().find(|f| opts.value(f).is_some()) {
@@ -197,14 +213,42 @@ fn model(opts: &Opts, name: Option<&str>) -> Result<Option<(Model, Value)>, Stri
             None => Ok(None),
         };
     };
-    let mut model = Model::new(name);
-    if let Some(host) = opts.value("--host") {
-        model.host = host.trim_end_matches('/').to_string();
-    }
+    let mut model = match opts.value("--api") {
+        Some(which) => {
+            for flag in ["--host", "--context"] {
+                if opts.value(flag).is_some() {
+                    return Err(format!(
+                        "{flag} is for a model Ollama serves. With --api the service is the address, and it gives the model its own context."
+                    ));
+                }
+            }
+            let url = api::address(which)?;
+            // a key is never given on the command line, where it would be kept in
+            // the shell's history and shown to anything listing what is running
+            let variable = opts.value("--key-env").unwrap_or(api::key_in(&url));
+            let key = api::key_from(variable);
+            if key.is_none() && api::known(&url).is_some() {
+                return Err(format!(
+                    "{which} needs a key, and there is none in {variable}. Set it where the program is started: export {variable}=<your key>"
+                ));
+            }
+            Model::hosted(name, &url, key)
+        }
+        None => {
+            if opts.value("--key-env").is_some() {
+                return Err("--key-env goes with --api".into());
+            }
+            let mut model = Model::new(name);
+            if let Some(host) = opts.value("--host") {
+                model.host = host.trim_end_matches('/').to_string();
+            }
+            model.context = opts
+                .whole("--context", model.context as u64, 4_000_000)?
+                .max(2048) as u32;
+            model
+        }
+    };
     model.think = opts.value("--think").map(String::from);
-    model.context = opts
-        .whole("--context", model.context as u64, 4_000_000)?
-        .max(2048) as u32;
     model.replies = opts
         .whole("--replies", model.replies as u64, 10_000)?
         .max(1) as u32;
@@ -220,7 +264,7 @@ fn seat(
     agent: Option<&str>,
     log: Option<&str>,
 ) -> Result<String, String> {
-    bask_bench::ollama::seat(session, model, about, agent, log)
+    bask_bench::model::seat(session, model, about, agent, log)
 }
 
 /// Serves a session until the client goes away.
@@ -264,6 +308,8 @@ fn open(args: &[String]) -> Result<bool, String> {
             "--model",
             "--think",
             "--host",
+            "--api",
+            "--key-env",
             "--context",
             "--replies",
             "--log",
@@ -417,6 +463,8 @@ fn run(args: &[String]) -> Result<bool, String> {
             "--model",
             "--think",
             "--host",
+            "--api",
+            "--key-env",
             "--context",
             "--replies",
             "--log",
@@ -461,40 +509,80 @@ fn run(args: &[String]) -> Result<bool, String> {
     };
     let mut run = Run::start(plan)?;
     run.session.about = about;
+    // the run judged as it stands and its result written: whether it passed
+    let keep = |run: &mut Run| -> Result<bool, String> {
+        let card = run.score(true)?;
+        let result = run.result(&card);
+        let text = serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?;
+        std::fs::write(&out, text + "\n").map_err(|e| format!("{}: {e}", out.display()))?;
+        let _ = writeln!(
+            io::stderr(),
+            "{}  result: {}",
+            summary(&result),
+            out.display()
+        );
+        Ok(card.passed)
+    };
+    let agent = opts.value("--agent");
+    let mut passed = None;
     match &model {
         Some(model) => {
-            seat(
-                &mut run.session,
-                model,
-                opts.value("--agent"),
-                opts.value("--log"),
-            )?;
+            seat(&mut run.session, model, agent, opts.value("--log"))?;
         }
-        None => serve(&mut run.session, opts.value("--agent"))?,
+        None => {
+            if let Some(name) = agent {
+                run.session.station.set_agent(name);
+            }
+            // stdout carries the protocol and nothing else
+            let mut out = io::stdout().lock();
+            for line in mcp::messages(io::stdin().lock()) {
+                let line = match line {
+                    Ok(line) => line,
+                    Err(e) if e.kind() == io::ErrorKind::BrokenPipe => break,
+                    Err(e) => return Err(format!("the connection failed: {e}")),
+                };
+                let reply = Server {
+                    session: &mut run.session,
+                    name_from_client: agent.is_none(),
+                }
+                .answer(&line);
+                // a client may close the program the moment its agent has answered, with
+                // no warning: the result is written before the agent is told the run is over
+                let over = run.session.job.as_ref().is_some_and(|j| j.over.is_some());
+                if over && passed.is_none() {
+                    passed = Some(keep(&mut run)?);
+                }
+                // a client that has gone away ends the run the same as one that closed its end
+                if let Some(reply) = reply
+                    && writeln!(out, "{reply}").and_then(|_| out.flush()).is_err()
+                {
+                    break;
+                }
+            }
+        }
     }
-    let card = run.score(true)?;
-    let result = run.result(&card);
-    let text = serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?;
-    std::fs::write(&out, text + "\n").map_err(|e| format!("{}: {e}", out.display()))?;
-    let _ = writeln!(
-        io::stderr(),
-        "{}  result: {}",
-        summary(&result),
-        out.display()
-    );
-    Ok(card.passed)
+    match passed {
+        Some(passed) => Ok(passed),
+        // an agent that left without answering, or whose time never ran out
+        None => keep(&mut run),
+    }
 }
 
-/// Runs a local model through every case of every task the same way each
+/// Runs a model through every case of every task the same way each
 /// time, keeps every result, and adds them up. A run already there is left
 /// alone, so a set that was stopped carries on where it was.
 fn trials(args: &[String]) -> Result<bool, String> {
-    let name = subject(args, "trials needs a model: one `ollama list` shows")?;
+    let name = subject(
+        args,
+        "trials needs a model: one `ollama list` shows, or with --api one a service has",
+    )?;
     let opts = Opts(options(
         &args[1..],
         &[
             "--think",
             "--host",
+            "--api",
+            "--key-env",
             "--context",
             "--replies",
             "--seeds",
@@ -535,6 +623,16 @@ fn trials(args: &[String]) -> Result<bool, String> {
             " (not the procedure in docs/trials.md)"
         }
     );
+    if let Some(served_by) = set.about["spoken_to_as"]
+        .as_str()
+        .and(set.about["served_by"].as_str())
+    {
+        let _ = writeln!(
+            io::stderr(),
+            "Each run is sent to {served_by}, which bills what it is sent to your key. Ctrl-C stops it, and the same command carries on."
+        );
+    }
+    let used = set.model.used.clone();
     let ended = set.run(&dir, &mut |step| {
         if let Some(said) = step.said {
             let _ = writeln!(
@@ -549,6 +647,12 @@ fn trials(args: &[String]) -> Result<bool, String> {
             );
         }
     })?;
+    let _ = writeln!(
+        io::stderr(),
+        "Tokens the model was sent: {}. Tokens it gave: {}.",
+        used.sent.load(std::sync::atomic::Ordering::Relaxed),
+        used.given.load(std::sync::atomic::Ordering::Relaxed)
+    );
     let mut args = vec![
         "--json".to_string(),
         dir.join("report.json").to_string_lossy().into_owned(),
@@ -722,34 +826,62 @@ fn app(args: &[String]) -> Result<bool, String> {
         Some("no") => false,
         Some(_) => return Err("--browser is yes or no".into()),
     };
+    let port = opts.whole("--port", bask_bench::app::PORT as u64, 65_535)? as u16;
+    // a browser that can't be started is no reason to stop: the address is on the screen
+    let show = |url: &str| {
+        let _ = if cfg!(target_os = "macos") {
+            std::process::Command::new("open").arg(url).spawn()
+        } else if cfg!(target_os = "windows") {
+            std::process::Command::new("cmd")
+                .args(["/C", "start", "", url])
+                .spawn()
+        } else {
+            std::process::Command::new("xdg-open").arg(url).spawn()
+        };
+    };
+    // opened a second time, it shows the one that is open
+    if let Some(url) = bask_bench::app::open_already(port).filter(|_| port != 0) {
+        let _ = writeln!(io::stderr(), "BASidekick Bench is open already, at {url}");
+        if open {
+            show(&url);
+        }
+        return Ok(true);
+    }
+    let folder = home_folder(opts.value("--folder").unwrap_or("."))?;
     let app = App::open(bask_bench::app::Options {
-        port: opts.whole("--port", bask_bench::app::PORT as u64, 65_535)? as u16,
-        folder: PathBuf::from(opts.value("--folder").unwrap_or(".")),
+        port,
+        folder: folder.clone(),
         ollama: opts
             .value("--host")
-            .unwrap_or(&Model::new("").host)
+            .unwrap_or(bask_bench::ollama::HOST)
             .trim_end_matches('/')
             .to_string(),
     })?;
     let url = app.url();
     let _ = writeln!(
         io::stderr(),
-        "BASidekick Bench is open at {url}\nClose it with Ctrl-C. A run that is going stops with it, and carries on the next time."
+        "BASidekick Bench is open at {url}\nIts results are kept in {}\nClose it with Ctrl-C, or by closing this window. A run that is going stops with it, and carries on the next time.",
+        std::path::absolute(&folder).unwrap_or(folder).display()
     );
     if open {
-        // a browser that can't be started is no reason to stop: the address is on the screen
-        let _ = if cfg!(target_os = "macos") {
-            std::process::Command::new("open").arg(&url).spawn()
-        } else if cfg!(target_os = "windows") {
-            std::process::Command::new("cmd")
-                .args(["/C", "start", "", &url])
-                .spawn()
-        } else {
-            std::process::Command::new("xdg-open").arg(&url).spawn()
-        };
+        show(&url);
     }
     app.serve();
     Ok(true)
+}
+
+/// A folder as a person names it: `~/` is their home folder on any of the
+/// three platforms, which is what lets one line open the Bench from a
+/// double-click on each.
+fn home_folder(named: &str) -> Result<PathBuf, String> {
+    let Some(rest) = named.strip_prefix('~') else {
+        return Ok(PathBuf::from(named));
+    };
+    let home = ["HOME", "USERPROFILE"]
+        .iter()
+        .find_map(|v| std::env::var_os(v).filter(|h| !h.is_empty()))
+        .ok_or("there's no home folder to keep results in: name one with --folder <folder>")?;
+    Ok(PathBuf::from(home).join(rest.trim_start_matches(['/', '\\'])))
 }
 
 fn look(args: &[String]) -> Result<bool, String> {

@@ -6,7 +6,8 @@
 //!   building's installers left them.
 //! - [`tools`] names those as the agent's tools and keeps every call made.
 //! - [`mcp`] serves the tools over the Model Context Protocol.
-//! - [`ollama`] puts a local model in the seat with no client at all.
+//! - [`model`] puts a model in the seat with no client at all: one
+//!   [`ollama`] serves on this computer, or one a hosted service does ([`api`]).
 //! - [`task`] is a job with a known answer, and the building a seed makes of it.
 //! - [`score`] judges a run from what the building recorded.
 //! - [`check`] proves a task can be solved, and that the shortcuts fail.
@@ -17,9 +18,12 @@
 //! The building's clock moves only when the agent waits, so the same calls
 //! on the same building and seed give the same answers every time.
 
+pub mod api;
 pub mod app;
 pub mod check;
+mod http;
 pub mod mcp;
+pub mod model;
 pub mod names;
 pub mod ollama;
 pub mod report;
