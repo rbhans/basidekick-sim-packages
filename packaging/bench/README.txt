@@ -35,9 +35,11 @@ OPEN IT
 
   Run a model        Say where the model is, pick it, and run one task or
                      the whole of the trials.
-                       On this computer: install Ollama (https://ollama.com)
-                       and pull a model that can call tools. Nothing is sent
-                       anywhere.
+                       On this computer: a model that Ollama, LM Studio,
+                       llama.cpp, Jan or any other server is running. The
+                       page finds the ones that are running. With none,
+                       Ollama (https://ollama.com) is the quickest to set
+                       up. Nothing is sent anywhere.
                        At a hosted service: pick OpenAI, Anthropic, Google
                        or OpenRouter, or give another server's address, and
                        paste your key. The service bills you for each run.
@@ -45,8 +47,10 @@ OPEN IT
                        and is sent to that service and nowhere else.
   Reports            How often each model got it right, whether every time,
                      whether it did harm, and every run behind the numbers.
-  Your own agent     The settings that give an agent of yours a building,
-                     for Claude Code, Claude Desktop, Cursor and others.
+  Your own agent     The Bench is an MCP server. This gives the settings that
+                     hand a building to any app that takes MCP servers:
+                     Claude Code, Claude Desktop, Cursor, LM Studio, Jan and
+                     others.
 
   A text window opens with it. That window is the program: leave it open
   while you use the page, and close it to close the Bench.
@@ -65,19 +69,26 @@ USE IT FROM A TERMINAL
 
       { "command": "basidekick-bench", "args": ["open", "small-office"] }
 
-  A local model in the seat. This needs Ollama (https://ollama.com) running
-  and a model that can call tools:
+  A local model in the seat. It has to be one that can call tools, and
+  something has to be serving it. With Ollama (https://ollama.com):
 
       basidekick-bench open small-office --model <model>
       basidekick-bench run too-cold --model <model>
+
+  With any other server, by its name (lmstudio, llamacpp, jan, vllm) or its
+  address:
+
+      basidekick-bench run too-cold --model <model> --api lmstudio
+      basidekick-bench run too-cold --model <model> --api http://localhost:8080/v1
 
   A hosted model in the seat. This needs the service's key in its usual
   environment variable, and the service bills each run:
 
       basidekick-bench run too-cold --model <model> --api openai
 
-  --api takes openai, anthropic, gemini or openrouter, or the address of any
-  server that takes OpenAI's chat completions requests.
+  The services it knows are openai, anthropic, gemini and openrouter. An
+  address does for any other server that takes OpenAI's chat completions
+  requests.
 
   A model through every case of every task, the same way each time:
 

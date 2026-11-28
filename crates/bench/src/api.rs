@@ -3,9 +3,10 @@
 //!
 //! There is one way nearly every service can be spoken to: the chat
 //! completions requests OpenAI's API takes. OpenAI, Anthropic, Google and
-//! OpenRouter take them, and so do the servers people run themselves (LM
-//! Studio, llama.cpp, vLLM). So this is one driver for all of them, and a
-//! service is an address and a key.
+//! OpenRouter take them, and so do the servers people run on their own
+//! computers (LM Studio, llama.cpp, Jan, vLLM, and Ollama too). So this is
+//! one driver for all of them: a hosted service is an address and a key,
+//! and a local server is an address.
 //!
 //! What is sent is the model's name, the tools and the talk so far, and
 //! nothing else is set: no temperature, no limit on a reply. A model is
@@ -14,6 +15,7 @@
 use crate::http::{self, A_LOOK, A_REPLY, Got};
 use crate::model::{Call, Fault, Key, Model, Reply, arguments};
 use serde_json::{Value, json};
+use std::time::Duration;
 
 /// A service the program knows the address of.
 pub struct Known {
@@ -59,6 +61,52 @@ pub const KNOWN: [Known; 4] = [
     },
 ];
 
+/// A program that serves models on a person's own computer, and where it
+/// usually listens. Each can be set to listen somewhere else, so the
+/// address is a starting point and not a fact.
+pub struct Local {
+    /// What it goes by on the command line.
+    pub id: &'static str,
+    pub name: &'static str,
+    /// The address its requests usually go under.
+    pub url: &'static str,
+    /// How its server is started, for whoever finds it isn't answering.
+    pub start: &'static str,
+}
+
+pub const LOCAL: [Local; 4] = [
+    Local {
+        id: "lmstudio",
+        name: "LM Studio",
+        url: "http://localhost:1234/v1",
+        start: "In LM Studio, open the Developer tab and switch on Start server, with a model loaded.",
+    },
+    Local {
+        id: "llamacpp",
+        name: "llama.cpp",
+        url: "http://localhost:8080/v1",
+        start: "Start llama-server with --jinja, which is what lets a model call tools.",
+    },
+    Local {
+        id: "jan",
+        name: "Jan",
+        url: "http://localhost:1337/v1",
+        start: "In Jan, open Settings, then Local API Server, and press Start Server, with a model loaded.",
+    },
+    Local {
+        id: "vllm",
+        name: "vLLM",
+        url: "http://localhost:8000/v1",
+        start: "Start vLLM with --enable-auto-tool-choice and the --tool-call-parser for the model, which is what lets it call tools.",
+    },
+];
+
+/// A local server by the name it goes by, or by the address it usually has.
+pub fn local(which: &str) -> Option<&'static Local> {
+    let which = which.trim().trim_end_matches('/');
+    LOCAL.iter().find(|l| l.id == which || l.url == which)
+}
+
 /// The environment variable a key is looked for in when the service isn't
 /// one the program knows.
 pub const KEY_IN: &str = "BENCH_API_KEY";
@@ -76,13 +124,17 @@ pub fn address(which: &str) -> Result<String, String> {
     if let Some(known) = known(which) {
         return Ok(known.url.to_string());
     }
+    if let Some(local) = local(which) {
+        return Ok(local.url.to_string());
+    }
     if which.starts_with("http://") || which.starts_with("https://") {
         // the address requests go under, not the one a request goes to
         return Ok(which.trim_end_matches("/chat/completions").to_string());
     }
     Err(format!(
-        "{which:?} isn't a service the program knows ({}) or an address starting with https:// or http://",
-        KNOWN.map(|k| k.id).join(", ")
+        "{which:?} isn't a service the program knows ({}), a local server it knows ({}), or an address starting with https:// or http://",
+        KNOWN.map(|k| k.id).join(", "),
+        LOCAL.map(|l| l.id).join(", ")
     ))
 }
 
@@ -99,10 +151,24 @@ pub fn key_from(variable: &str) -> Option<Key> {
         .map(|key| Key::new(&key))
 }
 
-/// What a service is known by in a result and in what is said of it: the
-/// name of its server.
+/// What a service is known by in what is said of it: the name of its
+/// server, with its port when it is a person's own.
 fn server(model: &Model) -> &str {
-    http::server(&model.host)
+    if http::own_network(&model.host) {
+        http::place(&model.host)
+    } else {
+        http::server(&model.host)
+    }
+}
+
+/// What serves a model, for a result: a service's server, or a local
+/// server's name where it is at its usual address, and where it is.
+pub fn served_by(url: &str) -> String {
+    match (http::own_network(url), local(url)) {
+        (true, Some(known)) => format!("{} at {}", known.name, http::place(url)),
+        (true, None) => http::place(url).to_string(),
+        (false, _) => http::server(url).to_string(),
+    }
 }
 
 /// A service's answer that wasn't a reply, in words a person can act on.
@@ -133,15 +199,14 @@ pub fn about(model: &Model) -> Result<Value, String> {
         return Err("name the model, as its service names it".into());
     }
     // a key in the clear is anyone's who is on the way
-    if model.key.is_some() && model.host.starts_with("http://") && !http::this_computer(&model.host)
-    {
+    if model.key.is_some() && model.host.starts_with("http://") && !http::own_network(&model.host) {
         return Err(format!(
-            "{} isn't https, so a key sent to it could be read on the way. Use its https:// address, or no key.",
+            "{} isn't https and isn't on your own network, so a key sent to it could be read on the way. Use its https:// address, or no key.",
             model.host
         ));
     }
     Ok(json!({
-        "served_by": server(model),
+        "served_by": served_by(&model.host),
         "spoken_to_as": "OpenAI-compatible chat completions",
     }))
 }
@@ -207,13 +272,23 @@ pub fn answer_to(call: &Call, said: String) -> Value {
 /// the service says. Fails if the service isn't there or gives no list:
 /// a model can still be named by hand.
 pub fn models(url: &str, key: Option<&Key>) -> Result<Value, String> {
-    let server = http::server(url);
+    models_within(url, key, A_LOOK)
+}
+
+/// The same, giving the server only so long to answer: for looking round
+/// a computer to see which servers are there at all.
+pub fn models_within(url: &str, key: Option<&Key>, patience: Duration) -> Result<Value, String> {
+    let server = if http::own_network(url) {
+        http::place(url)
+    } else {
+        http::server(url)
+    };
     let got = http::request(
         "GET",
         &format!("{url}/models"),
         key.map(Key::as_str),
         None,
-        A_LOOK,
+        patience,
     )
     .map_err(|e| format!("{server} isn't answering ({e})."))?;
     if got.status != 200 {

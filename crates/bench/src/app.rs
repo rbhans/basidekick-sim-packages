@@ -360,10 +360,13 @@ impl State {
                         .unwrap_or_else(|e| json!({"error": e, "models": []}));
                     listed["key"] = json!(from);
                     listed["key_in"] = json!(api::key_in(&url));
-                    listed["server"] = json!(http::server(&url));
+                    listed["server"] = json!(api::served_by(&url));
+                    // a server out on the internet bills for what it is sent
+                    listed["hosted"] = json!(!http::own_network(&url));
                     listed
                 }
             }),
+            ("GET", "/api/local") => data(json!({"servers": self.local()})),
             ("GET", "/api/sets") => data(json!({"sets": self.sets()})),
             ("GET", "/api/report") => {
                 let set = request.value("set")?;
@@ -456,6 +459,36 @@ impl State {
                 None => (None, "none"),
             },
         }
+    }
+
+    /// The programs that serve models on this computer, and which of them
+    /// are answering now: Ollama where the program was told it is, and the
+    /// others at their usual addresses. Each is given a moment and no more.
+    fn local(&self) -> Vec<Value> {
+        let moment = Duration::from_millis(1500);
+        let ollama = self.ollama.clone();
+        let mut looking = vec![std::thread::spawn(move || {
+            let found = ollama::models(&ollama).ok();
+            json!({
+                "id": "ollama", "name": "Ollama", "url": ollama,
+                "answering": found.is_some(),
+                "models": found.map_or(0, |f| f["models"].as_array().map_or(0, Vec::len)),
+            })
+        })];
+        for server in &api::LOCAL {
+            looking.push(std::thread::spawn(move || {
+                let found = api::models_within(server.url, None, moment).ok();
+                json!({
+                    "id": server.id, "name": server.name, "url": server.url, "start": server.start,
+                    "answering": found.is_some(),
+                    "models": found.map_or(0, |f| f["models"].as_array().map_or(0, Vec::len)),
+                })
+            }));
+        }
+        looking
+            .into_iter()
+            .filter_map(|found| found.join().ok())
+            .collect()
     }
 
     /// What the page needs to know before it shows anything.
@@ -603,8 +636,7 @@ impl State {
         let about = model.about().map_err(|e| (400, e))?;
         let name = model.seat_name();
         let used = model.used.clone();
-        let hosted =
-            model.service == crate::model::Service::Api && !http::this_computer(&model.host);
+        let hosted = model.service == crate::model::Service::Api && !http::own_network(&model.host);
         let served_by = about["served_by"].as_str().unwrap_or_default().to_string();
         let work: Work;
         *job = match text("what") {

@@ -39,9 +39,10 @@ Three ways to use it:
   program itself:
       { \"command\": \"basidekick-bench\", \"args\": [\"open\", \"small-office\"] }
 
-  A model in the seat, with nothing else between it and the building. A local one, with
-  Ollama running, or one a hosted service serves:
+  A model in the seat, with nothing else between it and the building. A local one that
+  Ollama, LM Studio, llama.cpp or another server is running, or one a hosted service serves:
       basidekick-bench run too-cold --model <model>
+      basidekick-bench run too-cold --model <model> --api lmstudio
       basidekick-bench run too-cold --model <model> --api openai
 
   A model through every case of every task, the same way each time (docs/trials.md):
@@ -73,7 +74,7 @@ Commands:
 <task> is a built-in task's id or a task file ending in .toml.
 <building> is a built-in building's id or a package file ending in .toml.
 <model> is a model that can call tools: one Ollama has (`ollama list` shows them), or with
---api one a service has, by the name the service gives it.
+--api one another server has, by the name that server gives it.
 
 With no --model, open and run serve the tools on stdin and stdout (MCP) for a client that
 started them. With --model, the program puts that model in the seat itself:
@@ -84,13 +85,14 @@ started them. With --model, the program puts that model in the seat itself:
   For a model Ollama serves:
   --host <url>          where Ollama is (default http://localhost:11434)
   --context <tokens>    how much context it is given (default 65536)
-  For a model a service serves, which is billed by the service to your key:
-  --api <service>       openai, anthropic, gemini or openrouter, or the address of any server
-                        that takes OpenAI's chat completions requests, such as
-                        http://localhost:1234/v1
-  --key-env <NAME>      the environment variable the key is in (default: the service's usual
+  For a model any other server serves:
+  --api <server>        a local server at its usual address: lmstudio, llamacpp, jan or vllm.
+                        Or a hosted service, which bills your key: openai, anthropic, gemini
+                        or openrouter. Or the address of any server that takes OpenAI's chat
+                        completions requests, such as http://localhost:1234/v1
+  --key-env <NAME>      the environment variable a key is in (default: the service's usual
                         one, OPENAI_API_KEY and so on, or BENCH_API_KEY for an address). A key
-                        is never given on the command line
+                        is never given on the command line. A local server needs none
 
 Options for run:
   --seed <n>            which building the task makes: the day, the hour, the unit and what is
@@ -218,7 +220,7 @@ fn model(opts: &Opts, name: Option<&str>) -> Result<Option<(Model, Value)>, Stri
             for flag in ["--host", "--context"] {
                 if opts.value(flag).is_some() {
                     return Err(format!(
-                        "{flag} is for a model Ollama serves. With --api the service is the address, and it gives the model its own context."
+                        "{flag} is for a model Ollama serves. With --api the server is the address, and it gives the model its own context."
                     ));
                 }
             }
@@ -574,7 +576,7 @@ fn run(args: &[String]) -> Result<bool, String> {
 fn trials(args: &[String]) -> Result<bool, String> {
     let name = subject(
         args,
-        "trials needs a model: one `ollama list` shows, or with --api one a service has",
+        "trials needs a model: one `ollama list` shows, or with --api one another server has",
     )?;
     let opts = Opts(options(
         &args[1..],

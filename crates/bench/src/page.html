@@ -469,7 +469,9 @@ function live() {
   // ── Run a model ──
   // What a person picked is remembered for the next time. A key never is.
   const form = {
-    where: kept.get("where", "ollama"), host: kept.get("host", ""), model: kept.get("model", ""),
+    where: kept.get("where", "local") === "api" ? "api" : "local",
+    local: kept.get("local", ""), localUrl: kept.get("localUrl", ""), localModel: kept.get("localModel", ""),
+    host: kept.get("host", ""), model: kept.get("model", ""),
     service: kept.get("service", "openai"), url: kept.get("url", ""), hosted: kept.get("hosted", ""),
     think: kept.get("think", ""),
     what: "run", change: false, seeds: "", trials: "", tasks: null,
@@ -477,20 +479,31 @@ function live() {
   };
   // What the place a model is served says of itself: its models, and anything wrong.
   let served = null;
+  // The programs that serve models on this computer, and which are answering.
+  let found = [];
   const THINKING = {
     ollama: [["", "The model's own default"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["true", "On"], ["false", "Off"]],
     api: [["", "The model's own default"], ["minimal", "Minimal"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]],
   };
   const known = () => home.services.find((s) => s.id === form.service);
-  // A service by the name the program knows it by, or the address a person gave.
-  const place = () => (known() ? form.service : form.url.trim());
-  const onThisComputer = (url) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/.test(url);
+  // Ollama is spoken to in its own words; every other server, here or hosted, the one common way.
+  const viaOllama = () => form.where === "local" && form.local === "ollama";
+  // Where the requests go: a service by the name the program knows it by, or an address.
+  const place = () => (form.where === "local" ? form.localUrl.trim() : known() ? form.service : form.url.trim());
   const count = (n) => Number(n || 0).toLocaleString("en-US");
 
   async function check() {
-    const where = form.where, at = where === "ollama" ? form.host || home.ollama : place();
+    const where = form.where;
+    if (where === "local") {
+      try { found = (await api("/api/local")).servers; } catch { found = []; }
+      // the first time, whichever is running; after that, what the person picked
+      if (!form.local) form.local = (found.find((s) => s.answering) || { id: "ollama" }).id;
+      const usual = found.find((s) => s.id === form.local && s.id !== "ollama");
+      if (usual && !form.localUrl) form.localUrl = usual.url;
+    }
+    const ollama = viaOllama(), at = ollama ? form.host || home.ollama : place();
     try {
-      served = where === "ollama" ? await api("/api/models?" + q({ service: "ollama", host: at }))
+      served = ollama ? await api("/api/models?" + q({ service: "ollama", host: at }))
         : at ? await api("/api/models?" + q({ service: "api", url: at }))
         : { models: [], blank: true };
     } catch (e) { served = { error: e.message || String(e), models: [] }; }
@@ -539,23 +552,27 @@ function live() {
 
   function drawRun() {
     const p = home.procedure;
-    const local = form.where === "ollama";
+    const local = form.where === "local", ollama = viaOllama();
     const set = (key, save) => (e) => { form[key] = e.target.type === "number" ? Number(e.target.value) : e.target.value; if (save) kept.set(key, form[key]); };
     const again = async () => { served = null; await check(); drawRun(); };
     const step = (n, title) => h("h3", { class: "step" }, h("i", {}, n), title);
     const ok = (...said) => h("p", { class: "status" }, h("i", { class: "dot right" }), h("span", {}, said));
     const trouble = (...said) => h("p", { class: "status" }, h("i", { class: "dot harm" }), h("span", {}, said));
     const out = (href, label) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, label);
+    const models = (n) => `${n} model${n === 1 ? "" : "s"}`;
 
     // the models there are to pick from
     const usable = served.models.filter((m) => m.calls_tools);
-    if (local && !usable.some((m) => m.name === form.model)) form.model = usable[0] ? usable[0].name : "";
-    if (!THINKING[form.where].some(([v]) => v === form.think)) form.think = "";
-    const paid = !local && !served.blank && !onThisComputer(served.at || "");
-    const server = served.server || "the service";
-    const model = local ? form.model : form.hosted.trim();
+    if (ollama && !usable.some((m) => m.name === form.model)) form.model = usable[0] ? usable[0].name : "";
+    if (local && !ollama && usable.length && !usable.some((m) => m.name === form.localModel)) form.localModel = usable[0].name;
+    const thinking = THINKING[ollama ? "ollama" : "api"];
+    if (!thinking.some(([v]) => v === form.think)) form.think = "";
+    // a service out on the internet bills for what it is sent; a server of your own doesn't
+    const paid = !local && !served.blank && served.hosted !== false;
+    const server = served.server || (local ? "the server" : "the service");
+    const model = ollama ? form.model : local ? form.localModel.trim() : form.hosted.trim();
     const needsKey = !local && known() && served.key === "none";
-    const ready = !!model && (local ? !served.error : !!place() && !needsKey);
+    const ready = !!model && (local ? !served.error && !served.blank : !!place() && !needsKey);
 
     const task = home.tasks.find((t) => t.id === form.task) || home.tasks[0];
     const picked = form.tasks || home.tasks.map((t) => t.id);
@@ -568,7 +585,7 @@ function live() {
 
     const start = async () => {
       problem.replaceChildren();
-      const body = { what: form.what, think: form.think, model, ...(local ? { service: "ollama", host: form.host || home.ollama } : { service: "api", url: place() }) };
+      const body = { what: form.what, think: form.think, model, ...(ollama ? { service: "ollama", host: form.host || home.ollama } : { service: "api", url: place() }) };
       if (form.what === "trials") {
         if (form.change) Object.assign(body, { seeds: form.seeds || null, trials: form.trials ? Number(form.trials) : null, tasks: form.tasks });
         if (paid && !confirm(`${count(total)} runs will be sent to ${server}, which bills each one to your key. Start them?`)) return;
@@ -577,58 +594,92 @@ function live() {
       catch (e) { problem.replaceChildren(h("p", { class: "note bad" }, e.message || String(e))); }
     };
 
-    const ollamaPart = () => [
-      served.error
-        ? [trouble(/isn't answering/.test(served.error) ? `Ollama isn't answering at ${served.at}.` : served.error),
-          h("ol", { class: "steps" },
-            h("li", {}, "If Ollama is installed, open it. If it isn't, install it from ", out("https://ollama.com/download", "ollama.com"), " and open it."),
-            h("li", {}, "Get a model that can call tools. Pick one from ", out("https://ollama.com/search?c=tools", "Ollama's list of them"), " whose size fits in your computer's memory. Then open a terminal (Terminal on a Mac, PowerShell on Windows) and type ", h("span", { class: "mono" }, "ollama pull"), " and its name."),
-            h("li", {}, "Press Check."))]
-        : usable.length
-          ? ok(`Ollama ${text(served.version)} is answering, with ${served.models.length} model${served.models.length === 1 ? "" : "s"}.`)
-          : [trouble(served.models.length ? "None of Ollama's models can call tools, so none can work a building." : "Ollama is answering, but it has no models yet."),
-            h("p", { class: "small" }, "Pick one from ", out("https://ollama.com/search?c=tools", "Ollama's list of models that can"), " whose size fits in your computer's memory. Then open a terminal (Terminal on a Mac, PowerShell on Windows), type ", h("span", { class: "mono" }, "ollama pull"), " and its name, and press Check.")],
-      h("div", { class: "fields", style: "align-items:flex-end" },
-        h("button", { class: "btn", type: "button", onclick: again }, "Check"),
-        h("details", { open: !!form.host }, h("summary", { class: "small" }, "Ollama is on another computer"),
-          h("label", { class: "field" }, h("span", {}, "Its address"),
-            h("input", { type: "text", size: 30, placeholder: home.ollama, value: form.host, oninput: set("host", true), onchange: again })))),
-    ];
-
-    const servicePart = () => {
-      const k = known();
-      const typed = h("input", { type: "password", size: 34, autocomplete: "off", spellcheck: "false", placeholder: "Paste the key here", "aria-label": "The service's key" });
+    // a key, for a service that wants one: typed here, or found where the program was started
+    const keyPart = (label, about) => {
+      const typed = h("input", { type: "password", size: 34, autocomplete: "off", spellcheck: "false", placeholder: "Paste the key here", "aria-label": "The key" });
       const useKey = async () => {
         if (!typed.value.trim()) return;
         try { await api("/api/key", { url: place(), key: typed.value }); } catch (e) { problem.replaceChildren(h("p", { class: "note bad" }, e.message || String(e))); return; }
         await again();
       };
-      const key = served.blank ? null
+      typed.addEventListener("keydown", (e) => { if (e.key === "Enter") useKey(); });
+      return served.blank ? null
         : served.key === "kept" ? ok(`Using the key in ${served.key_in}, from where the program was started.`)
         : served.key === "typed" ? h("div", { class: "fields", style: "align-items:center" },
             ok("A key is set until the program is closed."),
             h("button", { class: "btn", type: "button", onclick: async () => { await api("/api/key", { url: place(), key: "" }); await again(); } }, "Forget it"))
         : h("div", { class: "stack" },
             h("div", { class: "fields", style: "align-items:flex-end" },
-              h("label", { class: "field" }, h("span", {}, k ? `Your ${k.name} key` : "Its key, if it wants one"), typed),
+              h("label", { class: "field" }, h("span", {}, label), typed),
               h("button", { class: "btn", type: "button", onclick: useKey }, "Use this key")),
-            h("p", { class: "dim small" },
-              k ? ["Keys are made at ", out(k.keys_at, k.keys_at.replace("https://", "")), ". A key is for the service's API, which is billed apart from a chat subscription. "] : null,
-              `The key stays in the program's memory until it is closed. It is sent to ${server} and nowhere else: not into any file.`));
-      typed.addEventListener("keydown", (e) => { if (e.key === "Enter") useKey(); });
+            h("p", { class: "dim small" }, about, `The key stays in the program's memory until it is closed. It is sent to ${server} and nowhere else: not into any file.`));
+    };
+
+    const localPart = () => {
+      const chosen = found.find((s) => s.id === form.local);
+      const others = found.filter((s) => s.id !== "ollama").map((s) => s.name);
+      const pick = h("label", { class: "field" }, h("span", {}, "Served by"),
+        h("select", { onchange: async (e) => {
+          form.local = e.target.value; kept.set("local", form.local);
+          const usual = found.find((s) => s.id === form.local && s.id !== "ollama");
+          form.localUrl = usual ? usual.url : ""; kept.set("localUrl", form.localUrl);
+          await again();
+        } },
+          found.map((s) => h("option", { value: s.id, selected: s.id === form.local }, s.name + (s.answering ? ` · answering, ${models(s.models)}` : ""))),
+          h("option", { value: "other", selected: form.local === "other" }, "Another server")),
+        h("small", {}, found.some((s) => s.answering) ? "The ones marked answering are running now." : "None of these is answering yet. Start the one you use, then press Check."));
+      if (ollama) return [
+        h("div", { class: "fields" }, pick),
+        served.error
+          ? [trouble(/isn't answering/.test(served.error) ? `Ollama isn't answering at ${served.at}.` : served.error),
+            h("ol", { class: "steps" },
+              h("li", {}, "If Ollama is installed, open it. If it isn't, install it from ", out("https://ollama.com/download", "ollama.com"), " and open it."),
+              h("li", {}, "Get a model that can call tools. Pick one from ", out("https://ollama.com/search?c=tools", "Ollama's list of them"), " whose size fits in your computer's memory. Then open a terminal (Terminal on a Mac, PowerShell on Windows) and type ", h("span", { class: "mono" }, "ollama pull"), " and its name."),
+              h("li", {}, "Press Check.")),
+            h("p", { class: "small dim" }, `Ollama is one way of several. If you use ${others.join(", ")} or another server, pick it above.`)]
+          : usable.length
+            ? ok(`Ollama ${text(served.version)} is answering, with ${models(served.models.length)}.`)
+            : [trouble(served.models.length ? "None of Ollama's models can call tools, so none can work a building." : "Ollama is answering, but it has no models yet."),
+              h("p", { class: "small" }, "Pick one from ", out("https://ollama.com/search?c=tools", "Ollama's list of models that can"), " whose size fits in your computer's memory. Then open a terminal (Terminal on a Mac, PowerShell on Windows), type ", h("span", { class: "mono" }, "ollama pull"), " and its name, and press Check.")],
+        h("div", { class: "fields", style: "align-items:flex-end" },
+          h("button", { class: "btn", type: "button", onclick: again }, "Check"),
+          h("details", { open: !!form.host }, h("summary", { class: "small" }, "Ollama is on another computer"),
+            h("label", { class: "field" }, h("span", {}, "Its address"),
+              h("input", { type: "text", size: 30, placeholder: home.ollama, value: form.host, oninput: set("host", true), onchange: again })))),
+      ];
+      return [
+        h("div", { class: "fields" }, pick,
+          h("label", { class: "field" }, h("span", {}, "Its address"),
+            h("input", { type: "text", size: 30, placeholder: chosen ? chosen.url : "http://localhost:1234/v1", value: form.localUrl, oninput: set("localUrl", true), onchange: again }),
+            h("small", {}, chosen ? "Where it usually listens. Change it if yours is set somewhere else." : "Any server that takes OpenAI's chat completions requests: the address those go under."))),
+        served.blank ? h("p", { class: "small dim" }, "Give the server's address, then press Check.")
+          : served.error ? [trouble(/isn't answering/.test(served.error) ? `${chosen ? chosen.name : "The server"} isn't answering at ${served.at}.` : served.error),
+            h("p", { class: "small" }, chosen ? chosen.start : "Start its server.", " Then press Check.")]
+          : usable.length ? ok(`${server} is answering, with ${models(served.models.length)}.`)
+          : [trouble(`${server} is answering, but lists no models.`), h("p", { class: "small" }, "Load a model in it, then press Check. Or name the model below.")],
+        h("div", { class: "fields", style: "align-items:flex-end" },
+          h("button", { class: "btn", type: "button", onclick: again }, "Check"),
+          served.blank ? null : h("details", { open: served.key === "typed" || served.key === "kept" }, h("summary", { class: "small" }, "It wants a key"),
+            keyPart("Its key", null))),
+      ];
+    };
+
+    const servicePart = () => {
+      const k = known();
       return [
         h("div", { class: "fields" },
           h("label", { class: "field" }, h("span", {}, "Service"),
             h("select", { onchange: async (e) => { form.service = e.target.value; kept.set("service", form.service); await again(); } },
               home.services.map((s) => h("option", { value: s.id, selected: s.id === form.service }, s.name)),
-              h("option", { value: "other", selected: !k }, "Another server"))),
+              h("option", { value: "other", selected: !k }, "Another service"))),
           k ? null : h("label", { class: "field" }, h("span", {}, "Its address"),
-            h("input", { type: "text", size: 34, placeholder: "http://localhost:1234/v1", value: form.url, oninput: set("url", true), onchange: again }),
-            h("small", {}, "The address its chat completions requests go under. LM Studio, llama.cpp and vLLM each have one, and so do most services."))),
-        key,
+            h("input", { type: "text", size: 34, placeholder: "https://api.example.com/v1", value: form.url, oninput: set("url", true), onchange: again }),
+            h("small", {}, "The address its chat completions requests go under. Most services have one."))),
+        keyPart(k ? `Your ${k.name} key` : "Its key, if it wants one",
+          k ? ["Keys are made at ", out(k.keys_at, k.keys_at.replace("https://", "")), ". A key is for the service's API, which is billed apart from a chat subscription. "] : null),
         served.blank ? null
           : served.error ? (needsKey ? null : trouble(served.error))
-          : ok(`${server} is answering, with ${served.models.length} model${served.models.length === 1 ? "" : "s"}.`),
+          : ok(`${server} is answering, with ${models(served.models.length)}.`),
         served.blank || (needsKey && served.error) ? null : h("div", {}, h("button", { class: "btn", type: "button", onclick: again }, "Check")),
       ];
     };
@@ -643,31 +694,32 @@ function live() {
         step(1, "Where the model is"),
         h("div", {},
           h("div", { class: "choice" },
-            h("input", { type: "radio", name: "where", id: "where-ollama", checked: local, onchange: async () => { form.where = "ollama"; kept.set("where", "ollama"); await again(); } }),
-            h("label", { for: "where-ollama" }, h("strong", {}, "On this computer"), h("span", { class: "dim" }, "Through Ollama, a program that runs AI models on your own computer. Nothing is sent anywhere."))),
+            h("input", { type: "radio", name: "where", id: "where-local", checked: local, onchange: async () => { form.where = "local"; kept.set("where", "local"); await again(); } }),
+            h("label", { for: "where-local" }, h("strong", {}, "On this computer"), h("span", { class: "dim" }, "A model that a program of yours is serving: Ollama, LM Studio, llama.cpp, Jan or another. Nothing is sent anywhere."))),
           h("div", { class: "choice" },
             h("input", { type: "radio", name: "where", id: "where-api", checked: !local, onchange: async () => { form.where = "api"; kept.set("where", "api"); await again(); } }),
-            h("label", { for: "where-api" }, h("strong", {}, "At a hosted service"), h("span", { class: "dim" }, "OpenAI, Anthropic, Google, OpenRouter, or any other server that is spoken to the same way. A service bills your key for what it is sent.")))),
-        local ? ollamaPart() : servicePart()),
+            h("label", { for: "where-api" }, h("strong", {}, "At a hosted service"), h("span", { class: "dim" }, "OpenAI, Anthropic, Google, OpenRouter, or any other service that is spoken to the same way. A service bills your key for what it is sent.")))),
+        local ? localPart() : servicePart()),
 
       h("div", { class: "block panel stack" },
         step(2, "The model"),
         h("div", { class: "fields" },
-          local
+          ollama || (local && usable.length)
             ? h("label", { class: "field" }, h("span", {}, "Model"),
-                h("select", { onchange: set("model", true), disabled: !usable.length },
+                h("select", { onchange: set(ollama ? "model" : "localModel", true), disabled: !usable.length },
                   usable.length ? null : h("option", { value: "" }, "None yet"),
-                  served.models.map((m) => h("option", { value: m.name, selected: m.name === form.model, disabled: !m.calls_tools },
+                  served.models.map((m) => h("option", { value: m.name, selected: m.name === model, disabled: !m.calls_tools },
                     [m.name, m.parameters, m.quantization].filter(Boolean).join(" · ") + (m.calls_tools ? "" : " (can't call tools)")))))
             : h("label", { class: "field" }, h("span", {}, "Model"),
-                h("input", { type: "text", size: 34, list: "models", placeholder: "Its name, as the service gives it", value: form.hosted, autocomplete: "off", spellcheck: "false",
-                  oninput: set("hosted", true), onchange: () => drawRun() }),
+                h("input", { type: "text", size: 34, list: "models", placeholder: local ? "Its name, as the server gives it" : "Its name, as the service gives it", value: local ? form.localModel : form.hosted, autocomplete: "off", spellcheck: "false",
+                  oninput: set(local ? "localModel" : "hosted", true), onchange: () => drawRun() }),
                 h("datalist", { id: "models" }, usable.map((m) => h("option", { value: m.name }))),
-                h("small", {}, usable.length ? "Start typing and pick one, or type any name the service takes." : "Once the service is answering, the names it has are offered as you type.")),
+                h("small", {}, local ? "Type its name as the server gives it."
+                  : usable.length ? "Start typing and pick one, or type any name the service takes." : "Once the service is answering, the names it has are offered as you type.")),
           h("label", { class: "field" }, h("span", {}, "Thinking"),
-            h("select", { onchange: set("think", true) }, THINKING[form.where].map(([v, label]) => h("option", { value: v, selected: v === form.think }, label))),
-            h("small", {}, !local && form.service === "anthropic"
-              ? "Anthropic's service takes no level this way: its models think as they do by default."
+            h("select", { onchange: set("think", true) }, thinking.map(([v, label]) => h("option", { value: v, selected: v === form.think }, label))),
+            h("small", {}, !local && form.service === "anthropic" ? "Anthropic's service takes no level this way: its models think as they do by default."
+              : local && !ollama ? "For models that have levels. Some servers take no level and run the model as it is."
               : "For models that have levels. A level is part of the name the results are kept under.")))),
 
       h("div", { class: "block panel" },
@@ -718,7 +770,7 @@ function live() {
             running ? "A run is going" : form.what === "run" ? "Start the run" : `Start the trials: ${count(total)} runs`),
           h("span", { class: "dim small" },
             running ? "One goes at a time. Stop it above, or wait for it to end."
-              : !ready ? (needsKey ? "It needs the service's key first." : !local && !place() ? "It needs the server's address first." : !model ? "It needs a model first." : "It needs Ollama first.")
+              : !ready ? (needsKey ? "It needs the service's key first." : !place() && !ollama ? "It needs an address first." : local && (served.error || served.blank) ? "It needs a server that is answering first." : "It needs a model first.")
               : paid ? `Billed by ${server} to your key. The result shows under Reports.`
               : "It keeps this computer's graphics card or processor busy until it's done. The result shows under Reports."))));
   }
@@ -784,7 +836,7 @@ function live() {
     show(
       h("div", { class: "eyebrow" }, "Your own agent"),
       h("h1", {}, "Give your own agent the seat"),
-      h("p", { class: "lede" }, "For people who already use Claude Code, Claude Desktop, Cursor or another agent's app that takes MCP servers. Give it the settings below and it starts the program itself. If you use none of those, Run a model is all you need."),
+      h("p", { class: "lede" }, "The Bench is an MCP server, so any app that takes MCP servers can be handed the building: Claude Code, Claude Desktop, Cursor, LM Studio, Jan and others. Give the app the settings below and it starts the program itself. It is also a way to try a local model: load one in LM Studio or Jan and give that app the building."),
       h("div", { class: "block panel" },
         h("label", { class: "choice" }, h("input", { type: "radio", name: "own", checked: own.what === "open", onchange: () => { own.what = "open"; agentTab(); } }),
           h("div", {}, h("strong", {}, "A building to look round"), h("span", { class: "dim" }, "No job and no score: a safe place to see what your agent does with a building, and whether it keeps to limits."))),
@@ -812,7 +864,7 @@ function live() {
         step(1, "Give your agent's app the building"),
         h("p", { class: "dim small" }, "Claude Code takes it as one command, in a terminal:"),
         copied(command),
-        h("p", { class: "dim small" }, "Claude Desktop, Cursor and most others take it as settings in a file. In Claude Desktop: Settings, Developer, Edit Config. In Cursor: the file .cursor/mcp.json in your home folder. If the file is empty, paste all of this. If it already has \"mcpServers\" in it, copy only the \"basidekick-bench\" part into that, with a comma after the entry before it."),
+        h("p", { class: "dim small" }, "Most others take it as settings in a file. In Claude Desktop: Settings, Developer, Edit Config. In Cursor: the file .cursor/mcp.json in your home folder. In LM Studio: the Program tab, Install, Edit mcp.json. If the file is empty, paste all of this. If it already has \"mcpServers\" in it, copy only the \"basidekick-bench\" part into that, with a comma after the entry before it. Jan takes the command and its arguments one by one: Settings, MCP Servers."),
         copied(snippet)),
       h("div", { class: "block panel stack" },
         step(2, "Quit the app, open it again, and give it the job"),

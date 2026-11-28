@@ -64,7 +64,9 @@ fn a_hosted_model_is_run_and_its_key_goes_to_the_service_and_nowhere_else() {
         "a key is never printed"
     );
     let about = model.about().unwrap();
-    assert_eq!(about["served_by"], "127.0.0.1");
+    // a server on this computer is known by where it is, port and all
+    let at = url.trim_start_matches("http://").trim_end_matches("/v1");
+    assert_eq!(about["served_by"], at);
     assert_eq!(about["thinking"], "low");
     assert_eq!(
         about["context_tokens"],
@@ -273,7 +275,12 @@ fn the_page_keeps_a_key_in_memory_and_gives_it_only_to_its_service() {
     let listed = get(&format!("/api/models?service=api&url={url}"));
     assert_eq!(listed["key"], "none");
     assert_eq!(listed["key_in"], "BENCH_API_KEY");
-    assert_eq!(listed["server"], "127.0.0.1");
+    let here = url.trim_start_matches("http://").trim_end_matches("/v1");
+    assert_eq!(listed["server"], here);
+    assert_eq!(
+        listed["hosted"], false,
+        "a server on this computer bills nobody"
+    );
     assert_eq!(
         listed["models"],
         json!([
@@ -317,7 +324,7 @@ fn the_page_keeps_a_key_in_memory_and_gives_it_only_to_its_service() {
     assert_eq!(status, 200, "{body}");
     assert!(!body.contains(KEY));
     let mut job: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(job["served_by"], "127.0.0.1");
+    assert_eq!(job["served_by"], here);
     // a server on this computer bills nobody
     assert_eq!(job["hosted"], false);
     for _ in 0..600 {
@@ -341,7 +348,10 @@ fn the_page_keeps_a_key_in_memory_and_gives_it_only_to_its_service() {
     let report = get("/api/report?set=bench-results").to_string();
     let result = get("/api/result?set=bench-results&file=tidy-up-case3-seed4.json").to_string();
     let log = get("/api/log?set=bench-results&file=tidy-up-case3-seed4.json").to_string();
-    assert!(report.contains("\"served_by\":\"127.0.0.1\""), "{report}");
+    assert!(
+        report.contains(&format!("\"served_by\":\"{here}\"")),
+        "{report}"
+    );
     for kept in [&report, &result, &log, &get("/api/job").to_string()] {
         assert!(!kept.contains(KEY));
     }
@@ -392,7 +402,12 @@ fn the_command_line_takes_a_service_and_reads_its_key_from_the_environment() {
         Some(format!("Bearer {KEY}").as_str())
     );
     let result: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
-    assert_eq!(result["agent_details"]["served_by"], "127.0.0.1");
+    assert!(
+        result["agent_details"]["served_by"]
+            .as_str()
+            .unwrap()
+            .starts_with("127.0.0.1:")
+    );
     assert_eq!(result["outcome"], "right");
 
     // what is wrong with how a service was asked for is said before anything runs
@@ -432,5 +447,76 @@ fn the_command_line_takes_a_service_and_reads_its_key_from_the_environment() {
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(said.contains(why), "{args:?}: {said}");
     }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A model on a person's own computer has more ways to be served than one:
+/// the servers the program knows by name, and any other by its address.
+#[test]
+fn a_local_server_is_an_address_and_ollama_is_only_one_of_them() {
+    use bask_bench::api;
+    // by the name it goes by, at the address it usually has
+    assert_eq!(
+        api::address("lmstudio").unwrap(),
+        "http://localhost:1234/v1"
+    );
+    assert_eq!(
+        api::address("llamacpp").unwrap(),
+        "http://localhost:8080/v1"
+    );
+    assert_eq!(api::address("jan").unwrap(), "http://localhost:1337/v1");
+    assert_eq!(api::address("vllm").unwrap(), "http://localhost:8000/v1");
+    // a result says which it was, and where
+    assert_eq!(
+        api::served_by("http://localhost:1234/v1"),
+        "LM Studio at localhost:1234"
+    );
+    assert_eq!(api::served_by("http://localhost:9000/v1"), "localhost:9000");
+    assert_eq!(
+        api::served_by("http://192.168.1.20:8080/v1"),
+        "192.168.1.20:8080"
+    );
+    assert_eq!(
+        api::served_by("http://workstation:8000/v1"),
+        "workstation:8000"
+    );
+    assert_eq!(
+        api::served_by("https://api.openai.com/v1"),
+        "api.openai.com"
+    );
+    // none of them wants a key, and a key may go to one on a person's own network
+    for id in ["lmstudio", "llamacpp", "jan", "vllm"] {
+        assert!(api::known(id).is_none(), "{id} isn't a service that bills");
+    }
+    let near = Model::hosted("small", "http://192.168.1.20:8080/v1", Some(Key::new(KEY)));
+    assert!(near.about().is_ok());
+
+    // the page is told which are answering now, Ollama among them
+    let dir = folder("local");
+    let app = App::open(Options {
+        port: 0,
+        folder: dir.clone(),
+        ollama: "http://127.0.0.1:1".into(),
+    })
+    .unwrap();
+    let at = app.url().replace("http://", "");
+    std::thread::spawn(move || app.serve());
+    let (status, body) = send(&at, "GET", "/api/local", false, "");
+    assert_eq!(status, 200, "{body}");
+    let found: Value = serde_json::from_str(&body).unwrap();
+    let servers = found["servers"].as_array().unwrap();
+    let ids: Vec<&str> = servers.iter().map(|s| s["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["ollama", "lmstudio", "llamacpp", "jan", "vllm"]);
+    assert_eq!(
+        servers[0]["answering"], false,
+        "there's no Ollama at that address"
+    );
+    assert!(servers.iter().all(|s| s["answering"].is_boolean()));
+    assert!(
+        servers[1]["start"]
+            .as_str()
+            .unwrap()
+            .contains("Developer tab")
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }

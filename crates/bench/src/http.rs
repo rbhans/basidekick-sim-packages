@@ -134,7 +134,34 @@ pub fn server(url: &str) -> &str {
     }
 }
 
+/// The server in an address with its port, as a person would say where it
+/// is: `localhost:1234`.
+pub fn place(url: &str) -> &str {
+    url.trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .split(['/', '?'])
+        .next()
+        .unwrap_or_default()
+}
+
 /// Whether an address is on this computer.
 pub fn this_computer(url: &str) -> bool {
     ["localhost", "127.0.0.1", "::1"].contains(&server(url))
+}
+
+/// Whether an address is on this computer or the network it sits on, and
+/// so a person's own: nobody bills for it, and what is sent stays put.
+pub fn own_network(url: &str) -> bool {
+    let name = server(url);
+    let part = |n: usize| name.split('.').nth(n).and_then(|p| p.parse::<u8>().ok());
+    this_computer(url)
+        || name.ends_with(".local")
+        || name.ends_with(".lan")
+        // a bare name is a computer nearby, never one out on the internet
+        || (!name.is_empty() && !name.contains('.') && !name.contains(':'))
+        || name.split('.').count() == 4
+            && matches!(
+                (part(0), part(1)),
+                (Some(10), Some(_)) | (Some(192), Some(168)) | (Some(172), Some(16..=31)) | (Some(169), Some(254))
+            )
 }
